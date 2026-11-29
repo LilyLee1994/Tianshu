@@ -36,7 +36,6 @@ export default function WorkerApp() {
   const isClean = profile?.role === 'cleaner'
   const [pwOpen, setPwOpen] = useState(false)
   const wide = useWide()
-  const [view, setView] = useState<'list' | 'table'>('list')
 
   const load = useCallback(async () => {
     const [r, e] = await callApi<{ orders: Item[] }>('worker-orders', {})
@@ -70,20 +69,25 @@ export default function WorkerApp() {
           ))}
           </>
         )
-        if (wide && isClean && view === 'table') return (
+        // 清洁公司电脑端：主页面就是任务表格（可导出），点某一行的“处理”在弹窗里看详情、上传照片、提交
+        if (wide && isClean) return (
           <>
-            <div className="pills"><button className="pill" onClick={() => setView('list')}>任务列表</button><button className="pill on">任务表格 / 导出</button></div>
-            {loading ? <Loading /> : <CleanTable items={items} />}
+            {loading ? <Loading /> : <CleanTable items={items} onOpen={setOpen} />}
+            {open !== null && (
+              <div className="modal-bg" onClick={() => setOpen(null)}>
+                <div className="modal" style={{ width: 760, maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
+                  <OrderView key={open} id={open} isClean wide onChanged={load} onBack={() => { setOpen(null); load() }} />
+                  <button className="ghost" onClick={() => { setOpen(null); load() }}>关闭</button>
+                </div>
+              </div>
+            )}
           </>
         )
         if (wide) return (
-          <>
-          {isClean && <div className="pills"><button className="pill on">任务列表</button><button className="pill" onClick={() => setView('table')}>任务表格 / 导出</button></div>}
           <div className="wgrid">
             <div className="wlist">{list}</div>
             <div className="wdetail">{open === null ? <p className="muted pad">点左边的任务，在这里查看和处理。</p> : <OrderView key={open} id={open} isClean={isClean} wide onChanged={load} onBack={() => { setOpen(null); load() }} />}</div>
           </div>
-          </>
         )
         return open === null ? list : <OrderView id={open} isClean={isClean} onChanged={load} onBack={() => { setOpen(null); load() }} />
       })()}
@@ -249,7 +253,7 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
 
 // 清洁公司电脑端：按退房日期列出自己的清洁任务，一键导出 Excel（对账、做账用）
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-function CleanTable({ items }: { items: Item[] }) {
+function CleanTable({ items, onOpen }: { items: Item[]; onOpen: (id: number) => void }) {
   const now = new Date()
   const [from, setFrom] = useState(ymd(new Date(now.getFullYear(), now.getMonth(), 1)))
   const [to, setTo] = useState(ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0)))
@@ -289,7 +293,7 @@ function CleanTable({ items }: { items: Item[] }) {
       {exportErr && <div className="err-box">{exportErr}</div>}
       <div className="table-wrap">
         <table style={{ minWidth: 900 }}>
-          <thead><tr><th>退房日</th><th>房源</th><th>地址</th><th>助理备注</th><th>状态</th><th>完成日</th></tr></thead>
+          <thead><tr><th>退房日</th><th>房源</th><th>地址</th><th>助理备注</th><th>状态</th><th>完成日</th><th>操作</th></tr></thead>
           <tbody>
             {rows.map((o) => (
               <tr key={o.id}>
@@ -298,6 +302,7 @@ function CleanTable({ items }: { items: Item[] }) {
                 <td>{o.property?.address ?? '—'}</td>
                 <td style={{ whiteSpace: 'pre-wrap', minWidth: 160 }}>{o.host_note ?? '—'}</td>
                 <td><span className={chipOf(o.status)}>{o.status}</span></td><td>{o.done_date ?? '—'}</td>
+                <td><button className="ghost" onClick={() => onOpen(o.id)}>{o.status === '已派单' ? '处理 / 传照片' : '查看'}</button></td>
               </tr>
             ))}
           </tbody>
