@@ -133,7 +133,7 @@ export default function Statements() {
 
       <div className="table-wrap">
         <table style={{ minWidth: 1260 }}>
-          <thead><tr><th>房源</th><th>助理</th><th>订单/晚</th><th>房费</th><th>佣金</th><th>平台费</th><th>其中 GST</th><th title="房东承担的维修费，从应付里扣">维修扣款</th><th title="给客人的差评赔偿，从应付里扣">差评赔偿</th><th title="这段时间到账的索赔，给房东的部分，加到应付里">索赔到账</th><th title="公司款项里标为“补房东 / 扣房东”的金额合计">其他补扣</th><th title="财务手工调整">手工调整</th><th>应付房东</th><th>状态</th>{canEdit && <th></th>}</tr></thead>
+          <thead><tr><th>房源</th><th>助理</th><th>订单/晚</th><th>房费</th><th>佣金</th><th>平台费</th><th>其中 GST</th><th title="房东承担的维修费，从应付里扣">维修扣款</th><th title="给客人的差评赔偿，从应付里扣">差评赔偿</th><th title="这段时间到账的索赔，给房东的部分，加到应付里">索赔到账</th><th title="公司款项里标为“补房东 / 扣房东”的金额合计">其他补扣</th><th title="财务手工调整">手工调整</th><th>应付房东</th><th>状态</th>{canEdit && <th>操作</th>}</tr></thead>
           <tbody>
             {shown.map((r) => (
               <tr key={r.id}>
