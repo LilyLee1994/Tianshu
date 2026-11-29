@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { supabase } from './supabase'
 
-export type Role = 'admin' | 'assistant' | 'ops' | 'finance' | 'repairman' | 'cleaner'
+export type Role = 'admin' | 'assistant' | 'ops' | 'finance' | 'repairman' | 'cleaner' | 'onboarding'
 export interface Profile { id: string; account: string; name: string; role: Role; active: boolean }
 
 export const ROLE_LABEL: Record<Role, string> = {
-  admin: '管理员', assistant: '客服助理', ops: '运营/审核', finance: '财务', repairman: '维修师傅', cleaner: '清洁公司',
+  admin: '管理员', assistant: '客服助理', ops: '运营/审核', finance: '财务', repairman: '维修师傅', cleaner: '清洁公司', onboarding: '上线专员',
 }
 
 interface AuthState {

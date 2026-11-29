@@ -198,7 +198,7 @@ export default function Dashboard() {
       }
       const rank: Record<Lv, number> = { red: 0, orange: 1, yellow: 2, blue: 3 }
       t.sort((a, b) => rank[a.lv] - rank[b.lv])
-      setTodos(profile?.role === 'finance' ? t.filter((x) => x.tag === '特殊折扣待平账') : t); setStats({ pending, doing, incomplete }); setLoading(false)
+      setTodos(profile?.role === 'finance' ? t.filter((x) => x.tag === '特殊折扣待平账') : profile?.role === 'onboarding' ? t.filter((x) => ['上线流程', '可上线', '合同', '到期', '排班'].includes(x.tag)) : t); setStats({ pending, doing, incomplete }); setLoading(false)
     })
   }, [])
 
@@ -206,7 +206,7 @@ export default function Dashboard() {
   return (
     <div>
       <h1>总览</h1>
-      {profile?.role !== 'finance' && <div className="stats">
+      {profile?.role !== 'finance' && profile?.role !== 'onboarding' && <div className="stats">
         <div className="stat"><div className="n">{stats.pending}</div>待派单 / 待确认费用</div>
         <div className="stat"><div className="n">{stats.doing}</div>进行中的工单</div>
         <div className="stat"><div className="n">{stats.incomplete}</div>待登记完整的合同</div>

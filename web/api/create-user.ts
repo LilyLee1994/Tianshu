@@ -1,6 +1,6 @@
 import { adminClient, emailOf, genPassword, requireAdmin, type Req, type Res } from './_lib.js'
 
-const ROLES = ['admin', 'assistant', 'ops', 'finance', 'repairman', 'cleaner']
+const ROLES = ['admin', 'assistant', 'ops', 'finance', 'repairman', 'cleaner', 'onboarding']
 
 export default async function handler(req: Req, res: Res) {
   try {

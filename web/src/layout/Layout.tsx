@@ -4,19 +4,20 @@ import { supabase } from '../lib/supabase'
 import { ROLE_LABEL, useAuth, type Role } from '../lib/auth'
 
 const ALL: Role[] = ['admin', 'assistant', 'ops', 'finance']
-const NO_FIN: Role[] = ['admin', 'assistant', 'ops']   // 财务只看款项，其余业务页面不开放
+const NO_FIN: Role[] = ['admin', 'assistant', 'ops']
+const WITH_ONB: Role[] = ['admin', 'assistant', 'ops', 'onboarding']   // 财务只看款项，其余业务页面不开放
 export const NAV: { to: string; label: string; roles: Role[] }[] = [
-  { to: '/', label: '总览', roles: ALL },
-  { to: '/properties', label: '房源档案', roles: NO_FIN },
+  { to: '/', label: '总览', roles: [...ALL, 'onboarding'] },
+  { to: '/properties', label: '房源档案', roles: WITH_ONB },
   { to: '/orders', label: '清洁单', roles: NO_FIN },
   { to: '/repairs', label: '维修', roles: ['admin', 'assistant', 'ops', 'finance'] },
-  { to: '/onboarding', label: '新房源上线', roles: NO_FIN },
+  { to: '/onboarding', label: '新房源上线', roles: WITH_ONB },
   { to: '/alerts', label: '订单异常', roles: NO_FIN },
   { to: '/claims', label: '索赔', roles: NO_FIN },
   { to: '/reviews', label: '差评', roles: NO_FIN },
   { to: '/fees', label: '清洁费', roles: ['admin'] },
-  { to: '/contracts', label: '合同财务', roles: ['admin', 'ops'] },   // 助理不看
-  { to: '/shifts', label: '排班', roles: NO_FIN },
+  { to: '/contracts', label: '合同财务', roles: ['admin', 'ops', 'onboarding'] },   // 助理不看
+  { to: '/shifts', label: '排班', roles: WITH_ONB },
   { to: '/statements', label: '房东结算', roles: ALL },
   { to: '/company', label: '公司款项', roles: ALL },
   { to: '/accounts', label: '账号与分配', roles: ['admin'] },

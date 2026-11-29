@@ -45,6 +45,7 @@ export default function Properties() {
   const { profile } = useAuth()
   const isAdmin = profile?.role === 'admin'
   const isAssistant = profile?.role === 'assistant'
+  const isOnb = profile?.role === 'onboarding'   // 上线专员：能新增、编辑所有房源
   const [rows, setRows] = useState<Row[]>([])
   const [assistants, setAssistants] = useState<Assistant[]>([])
   const [loading, setLoading] = useState(true)
@@ -90,7 +91,7 @@ export default function Properties() {
     return []
   }, [rows, q, scope, isAssistant, profile])
   const cur = list.find((r) => r.id === sel) ?? list[0]
-  const canEdit = !!cur && (isAdmin || (isAssistant && cur.assistant_id === profile?.id))
+  const canEdit = !!cur && (isAdmin || isOnb || (isAssistant && cur.assistant_id === profile?.id))
 
   if (loading) return <Loading />
   if (err) return <p className="err">读取失败：{err}</p>
@@ -111,7 +112,7 @@ export default function Properties() {
     <div>
       <div className="title-row">
         <h1>房源档案</h1>
-        {(isAdmin || isAssistant) && <span className="btn-row" style={{ margin: 0 }}>{isAdmin && <button className="ghost" disabled={syncing} onClick={sync}>{syncing ? '同步中…' : '从 Hostaway 同步'}</button>}<button className="primary small-btn" onClick={() => { setAdding(true); setEditing(false) }}>＋ 新增房源</button></span>}
+        {(isAdmin || isAssistant || isOnb) && <span className="btn-row" style={{ margin: 0 }}>{isAdmin && <button className="ghost" disabled={syncing} onClick={sync}>{syncing ? '同步中…' : '从 Hostaway 同步'}</button>}<button className="primary small-btn" onClick={() => { setAdding(true); setEditing(false) }}>＋ 新增房源</button></span>}
       </div>
       {msg && <div className="ok">{msg}</div>}
       {syncErr && <div className="err-box">{syncErr}</div>}
@@ -154,7 +155,7 @@ export default function Properties() {
             {!list.length && <p className="muted pad">{isAssistant ? '你还没有被分配房源。' : '还没有房源，点右上角“新增房源”。'}</p>}
           </div>
           {cur && (editing
-            ? <EditForm key={cur.id} row={cur} isAdmin={isAdmin} assistants={assistants} onCancel={() => setEditing(false)} onSaved={() => afterSave('已保存。')} />
+            ? <EditForm key={cur.id} row={cur} isAdmin={isAdmin || isOnb} assistants={assistants} onCancel={() => setEditing(false)} onSaved={() => afterSave('已保存。')} />
             : <Detail row={cur} canEdit={canEdit} isAdmin={isAdmin} onEdit={() => { setEditing(true); setMsg('') }} onChanged={load} />)}
         </div>
       )}
