@@ -72,7 +72,7 @@ export default function WorkerApp() {
         // 清洁公司电脑端：主页面就是任务表格（可导出），点某一行的“处理”在弹窗里看详情、上传照片、提交
         if (wide && isClean) return (
           <>
-            {loading ? <Loading /> : <CleanTable items={items} onOpen={setOpen} />}
+            {loading ? <Loading /> : <CleanTable items={items} onOpen={setOpen} onReload={load} />}
             {open !== null && (
               <div className="modal-bg" onClick={() => setOpen(null)}>
                 <div className="modal" style={{ width: 760, maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
@@ -253,7 +253,9 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
 
 // 清洁公司电脑端：按退房日期列出自己的清洁任务，一键导出 Excel（对账、做账用）
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-function CleanTable({ items, onOpen }: { items: Item[]; onOpen: (id: number) => void }) {
+function CleanTable({ items, onOpen, onReload }: { items: Item[]; onOpen: (id: number) => void; onReload: () => void }) {
+  const [bulk, setBulk] = useState(false)
+  const [bulkMsg, setBulkMsg] = useState('')
   const now = new Date()
   const [from, setFrom] = useState(ymd(new Date(now.getFullYear(), now.getMonth(), 1)))
   const [to, setTo] = useState(ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0)))
@@ -288,7 +290,10 @@ function CleanTable({ items, onOpen }: { items: Item[]; onOpen: (id: number) => 
         <button className="ghost" onClick={() => setMonth(-1)}>上个月</button>
         <select value={st} onChange={(e) => setSt(e.target.value)} style={{ minHeight: 36 }}><option>全部</option><option>已派单</option><option>已完成</option></select>
         <button className="primary small-btn" disabled={!rows.length} onClick={exportXlsx}>导出 Excel（{rows.length} 条）</button>
+        <button className="ghost" onClick={() => setBulk(true)}>批量上传照片（按文件夹）</button>
       </div>
+      {bulkMsg && <div className="ok">{bulkMsg}</div>}
+      {bulk && <BulkUpload items={items} onClose={() => setBulk(false)} onDone={(m) => { setBulk(false); setBulkMsg(m); onReload() }} />}
       {!rows.length && <p className="muted small">当前筛选下没有任务，所以导出按钮是灰的。请改一下上面的退房日范围或状态。</p>}
       {exportErr && <div className="err-box">{exportErr}</div>}
       <div className="table-wrap">
@@ -310,6 +315,114 @@ function CleanTable({ items, onOpen }: { items: Item[]; onOpen: (id: number) => 
         {!rows.length && <p className="muted pad">这段时间没有清洁任务。</p>}
       </div>
       <p className="muted small">地址和助理备注只在“已派单”阶段显示，做完后自动隐藏，导出的表格也一样。</p>
+    </div>
+  )
+}
+
+// 批量处理：按文件夹上传清洁照片。文件夹名 = 房源名（或房源地址），系统找到对应“已派单”的清洁单，
+// 先给你预览匹配结果，确认后逐张工单上传照片、并把工单改成已完成。
+const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]/g, '')
+interface BRow { folder: string; files: File[]; cands: Item[]; pick: number | null; on: boolean }
+
+function BulkUpload({ items, onClose, onDone }: { items: Item[]; onClose: () => void; onDone: (msg: string) => void }) {
+  const pending = items.filter((o) => o.type === '清洁' && o.status === '已派单')
+  const [files, setFiles] = useState<File[]>([])
+  const [rows, setRows] = useState<BRow[]>([])
+  const [busy, setBusy] = useState(false)
+  const [prog, setProg] = useState('')
+  const [fails, setFails] = useState<string[]>([])
+
+  const build = (all: File[]) => {
+    const g = new Map<string, File[]>()
+    for (const f of all) {
+      if (!f.type.startsWith('image/')) continue
+      const parts = ((f as File & { webkitRelativePath?: string }).webkitRelativePath || '').split('/')
+      const folder = parts.length >= 2 ? parts[parts.length - 2] : '（不在文件夹里）'
+      g.set(folder, [...(g.get(folder) ?? []), f])
+    }
+    setRows((prev) => [...g].map(([folder, fs]) => {
+      const old = prev.find((r) => r.folder === folder)
+      const n = norm(folder)
+      let cands = pending.filter((o) => n && (norm(o.property?.name ?? '') === n || norm(o.property?.address ?? '') === n))
+      if (!cands.length) cands = pending.filter((o) => n && [o.property?.name, o.property?.address].some((v) => v && norm(v) && n.includes(norm(v))))
+      cands = [...cands].sort((a, b) => (a.planned_date ?? '').localeCompare(b.planned_date ?? ''))
+      return { folder, files: fs, cands, pick: old?.pick ?? cands[0]?.id ?? null, on: old ? old.on : cands.length > 0 }
+    }).sort((a, b) => a.folder.localeCompare(b.folder)))
+  }
+  const addFolder = (list: FileList | null) => {
+    const add = Array.from(list ?? [])
+    if (!add.length) return
+    const key = (f: File) => `${(f as File & { webkitRelativePath?: string }).webkitRelativePath}|${f.name}|${f.size}`
+    const seen = new Set(files.map(key))
+    const all = [...files, ...add.filter((f) => !seen.has(key(f)))]
+    setFiles(all); build(all)
+  }
+  const set = (i: number, patch: Partial<BRow>) => setRows((p) => p.map((r, k) => (k === i ? { ...r, ...patch } : r)))
+  const chosen = rows.filter((r) => r.on && r.pick !== null)
+  const dup = new Set(chosen.map((r) => r.pick).filter((v, i, a) => a.indexOf(v) !== i))
+
+  const go = async () => {
+    setBusy(true); setFails([])
+    const bad: string[] = []
+    let ok = 0
+    for (let i = 0; i < chosen.length; i++) {
+      const r = chosen[i]
+      const o = pending.find((x) => x.id === r.pick)!
+      setProg(`正在处理 ${i + 1} / ${chosen.length}：${o.property?.name}（${r.files.length} 张）`)
+      try {
+        const photos = await uploadPhotos(o.id, r.files)
+        const [, e] = await callApi('worker-act', { orderId: o.id, action: 'complete', photos })
+        if (e) throw new Error(e)
+        ok++
+      } catch (x) { bad.push(`${r.folder}：${(x as Error).message}`) }
+    }
+    setBusy(false); setProg('')
+    if (bad.length) { setFails(bad); if (ok) onDone(`已完成 ${ok} 张工单，${bad.length} 个文件夹失败：${bad.join('；')}`) }
+    else onDone(`已完成 ${ok} 张清洁单，照片已保存。`)
+  }
+
+  return (
+    <div className="modal-bg" onClick={() => !busy && onClose()}>
+      <div className="modal" style={{ width: 860, maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
+        <h2>批量上传清洁照片</h2>
+        <p className="muted small">每套房一个文件夹，文件夹名写房源名（如 Haymarket 801）或房源地址，里面放这套房的清洁照片。可以一次选一个装着很多房源文件夹的大文件夹，也可以分几次选。选好后先看匹配结果，确认再提交。</p>
+        <label className="file" style={{ display: 'block', cursor: 'pointer', padding: '18px 14px' }}>
+          📁 点击选择文件夹
+          <input type="file" multiple {...({ webkitdirectory: '', directory: '' } as object)} disabled={busy} onChange={(e) => { addFolder(e.target.files); e.target.value = '' }} />
+        </label>
+        {rows.length > 0 && (
+          <div className="table-wrap" style={{ marginTop: 10 }}>
+            <table style={{ minWidth: 720 }}>
+              <thead><tr><th>提交</th><th>文件夹</th><th>照片</th><th>对应的清洁单</th></tr></thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={r.folder}>
+                    <td><input type="checkbox" checked={r.on && r.pick !== null} disabled={r.pick === null || busy} onChange={(e) => set(i, { on: e.target.checked })} /></td>
+                    <td><b>{r.folder}</b></td><td>{r.files.length} 张</td>
+                    <td>
+                      {r.cands.length === 0 && <span style={{ color: '#c0392b' }}>没有找到对应的“已派单”清洁单，不会处理</span>}
+                      {r.cands.length === 1 && <>{r.cands[0].property?.name} · 退房 {(r.cands[0].planned_date ?? '').slice(5)}</>}
+                      {r.cands.length > 1 && (
+                        <select value={r.pick ?? ''} disabled={busy} onChange={(e) => set(i, { pick: Number(e.target.value) })}>
+                          {r.cands.map((c) => <option key={c.id} value={c.id}>{c.property?.name} · 退房 {(c.planned_date ?? '').slice(5)}</option>)}
+                        </select>
+                      )}
+                      {r.pick !== null && dup.has(r.pick) && r.on && <div style={{ color: '#c0392b' }} className="small">有两个文件夹选了同一张单，只有第一个会成功</div>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {fails.length > 0 && <div className="err-box">{fails.map((f) => <div key={f}>{f}</div>)}</div>}
+        {prog && <p className="muted small">{prog}（请不要关闭页面）</p>}
+        <p className="muted small">提交后，这些清洁单会直接变成“已完成”，助理会收到“清洁已完成”的通知（每张一条）。找不到对应清洁单的文件夹不会处理。</p>
+        <div className="btn-row">
+          <button className="primary small-btn" disabled={busy || !chosen.length} onClick={go}>{busy ? '处理中…' : `上传并完成 ${chosen.length} 张清洁单`}</button>
+          <button className="ghost" disabled={busy} onClick={onClose}>关闭</button>
+        </div>
+      </div>
     </div>
   )
 }
