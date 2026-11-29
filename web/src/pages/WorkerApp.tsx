@@ -262,13 +262,14 @@ function CleanTable({ items, onOpen, onReload }: { items: Item[]; onOpen: (id: n
   const [st, setSt] = useState('全部')
   const rows = items
     .filter((o) => o.type === '清洁' && o.status !== '已取消' && (o.planned_date ?? '') >= from && (o.planned_date ?? '') <= to && (st === '全部' || o.status === st))
-    .sort((a, b) => (a.planned_date ?? '').localeCompare(b.planned_date ?? '') || (a.property?.name ?? '').localeCompare(b.property?.name ?? ''))
+    .sort((a, b) => rank(a) - rank(b) || (a.planned_date ?? '').localeCompare(b.planned_date ?? '') || (a.property?.name ?? '').localeCompare(b.property?.name ?? ''))   // 和任务列表一样：当天入住最前，其次次日入住、其他紧急，再按退房日，已完成最后
+  const exportRows = rows.filter((o) => o.status !== '已完成')   // 导出的是还没做完的，已完成的不导出
   const setMonth = (k: number) => { setFrom(ymd(new Date(now.getFullYear(), now.getMonth() + k, 1))); setTo(ymd(new Date(now.getFullYear(), now.getMonth() + k + 1, 0))) }
   const [exportErr, setExportErr] = useState('')
   const exportXlsx = () => {
     setExportErr('')
     try {
-      const data = rows.map((o) => ({ 退房日: o.planned_date ?? '', 房源: o.property?.name ?? '', 地址: o.property?.address ?? '', 助理备注: o.host_note ?? '', 紧急: o.urgent && o.status !== '已完成' ? (o.urgent_label ?? '紧急') : '', 状态: o.status, 完成日: o.done_date ?? '' }))
+      const data = exportRows.map((o) => ({ 退房日: o.planned_date ?? '', 房源: o.property?.name ?? '', 地址: o.property?.address ?? '', 助理备注: o.host_note ?? '', 紧急: o.urgent && o.status !== '已完成' ? (o.urgent_label ?? '紧急') : '', 状态: o.status, 完成日: o.done_date ?? '' }))
       const ws = XLSX.utils.json_to_sheet(data)
       ws['!cols'] = [{ wch: 12 }, { wch: 22 }, { wch: 34 }, { wch: 36 }, { wch: 10 }, { wch: 10 }, { wch: 12 }]
       const wb = XLSX.utils.book_new()
@@ -289,12 +290,12 @@ function CleanTable({ items, onOpen, onReload }: { items: Item[]; onOpen: (id: n
         <button className="ghost" onClick={() => setMonth(0)}>本月</button>
         <button className="ghost" onClick={() => setMonth(-1)}>上个月</button>
         <select value={st} onChange={(e) => setSt(e.target.value)} style={{ minHeight: 36 }}><option>全部</option><option>已派单</option><option>已完成</option></select>
-        <button className="primary small-btn" disabled={!rows.length} onClick={exportXlsx}>导出 Excel（{rows.length} 条）</button>
+        <button className="primary small-btn" disabled={!exportRows.length} onClick={exportXlsx}>导出 Excel（{exportRows.length} 条，不含已完成）</button>
         <button className="ghost" onClick={() => setBulk(true)}>批量上传照片（按文件夹）</button>
       </div>
       {bulkMsg && <div className="ok">{bulkMsg}</div>}
       {bulk && <BulkUpload items={items} onClose={() => setBulk(false)} onDone={(m) => { setBulk(false); setBulkMsg(m); onReload() }} />}
-      {!rows.length && <p className="muted small">当前筛选下没有任务，所以导出按钮是灰的。请改一下上面的退房日范围或状态。</p>}
+      {!exportRows.length && <p className="muted small">当前筛选下没有未完成的任务，所以导出按钮是灰的。请改一下上面的退房日范围或状态。</p>}
       {exportErr && <div className="err-box">{exportErr}</div>}
       <div className="table-wrap">
         <table style={{ minWidth: 900 }}>
@@ -302,11 +303,11 @@ function CleanTable({ items, onOpen, onReload }: { items: Item[]; onOpen: (id: n
           <tbody>
             {rows.map((o) => (
               <tr key={o.id}>
-                <td>{o.planned_date ?? '—'}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{o.planned_date ?? '—'}</td>
                 <td><b>{o.property?.name}</b>{o.urgent && o.status !== '已完成' && <span className="chip amber">{o.urgent_label ?? '紧急'}</span>}</td>
                 <td>{o.property?.address ?? '—'}</td>
                 <td style={{ whiteSpace: 'pre-wrap', minWidth: 160 }}>{o.host_note ?? '—'}</td>
-                <td><span className={chipOf(o.status)}>{o.status}</span></td><td>{o.done_date ?? '—'}</td>
+                <td><span className={chipOf(o.status)}>{o.status}</span></td><td style={{ whiteSpace: 'nowrap' }}>{o.done_date ?? '—'}</td>
                 <td><button className="ghost" onClick={() => onOpen(o.id)}>{o.status === '已派单' ? '处理 / 传照片' : '查看'}</button></td>
               </tr>
             ))}
