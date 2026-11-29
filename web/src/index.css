@@ -383,3 +383,8 @@ option { font: inherit; color: #24332d; }
 .sel-item.on::before { content: ''; position: absolute; left: 10px; top: 50%; width: 5px; height: 9px; margin-top: -6px; border: solid var(--brand, #0a7a56); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .sel-item.dis { color: #aab8b0; cursor: not-allowed; }
 select.sel-open { border-color: var(--brand, #0a7a56); box-shadow: 0 0 0 3px rgba(10,122,86,.14); }
+
+/* ===== 按钮“处理中”统一样式：保持原本颜色，轻微变淡 + 同一个转圈 ===== */
+button:is(.is-pending, .is-busy) { opacity: .8 !important; cursor: progress !important; pointer-events: none; }
+button:is(.is-pending, .is-busy)::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -2px; animation: loading-spin 0.7s linear infinite; }
+button:is(.is-pending, .is-busy):not(.ghost):not(.pill):not(.task-btn):not(.danger), button:is(.is-pending, .is-busy):not(.ghost):not(.pill):not(.task-btn):not(.danger):disabled { background: var(--brand); border-color: var(--brand); color: #fff; }
