@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 // 最小的请求/响应类型，避免额外依赖
-export interface Req { method?: string; headers: Record<string, string | string[] | undefined>; body?: any }
+export interface Req { method?: string; headers: Record<string, string | string[] | undefined>; body?: any; query?: Record<string, string | string[] | undefined> }
 export interface Res { status(code: number): Res; json(body: unknown): void }
 
 const URL = process.env.SUPABASE_URL || 'https://vzvmejgxgypkcnbtzrvo.supabase.co'

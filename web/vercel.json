@@ -31,6 +31,14 @@
       "schedule": "50 17 * * *"
     },
     {
+      "path": "/api/cron-hostaway?mode=cleaning",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron-hostaway?mode=cleaning",
+      "schedule": "10 7 * * *"
+    },
+    {
       "path": "/api/cron-cleanup-photos",
       "schedule": "30 18 * * *"
     }

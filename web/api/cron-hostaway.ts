@@ -10,6 +10,16 @@ const dateOnly = (v: unknown) => (v ? String(v).slice(0, 10) : null)
 const addDays = (d: string, n: number) => new Date(new Date(d).getTime() + n * 86400000).toISOString().slice(0, 10)
 const active = (st: string | null) => !/cancel|inquiry|declin|expire|denied/i.test(st ?? '')
 
+// Hostaway 订单 → 订单表一行
+const resvRow = (r: any, byHost: Map<number, number>) => ({
+  id: Number(r.id), property_id: byHost.get(Number(r.listingMapId)) ?? null, listing_id: num(r.listingMapId),
+  channel_name: channelOf(Number(r.channelId), r.channelName), status: r.status ?? null,
+  guest_name: r.guestName ?? ([r.guestFirstName, r.guestLastName].filter(Boolean).join(' ') || null),
+  arrival_date: dateOnly(r.arrivalDate), departure_date: dateOnly(r.departureDate), nights: num(r.nights),
+  total_price: num(r.totalPrice), cleaning_fee: num(r.cleaningFee), channel_commission: num(r.channelCommissionAmount),
+  currency: r.currency ?? null, reserved_at: r.reservationDate ?? null, raw: r, synced_at: new Date().toISOString(),
+})
+
 const channelOf = (cid: number, name?: unknown) =>
   cid === 2018 ? 'Airbnb' : cid === 2005 ? 'Booking.com' : name ? String(name) : cid ? `渠道${cid}` : null
 
@@ -41,6 +51,23 @@ async function linkListings(db: ReturnType<typeof adminClient>, t: string) {
   return { listingsLinked: linked, unmatchedListings: unmatched.slice(0, 40), unmatchedCount: unmatched.length }
 }
 
+// 每天北京时间下午 3 点（悉尼傍晚 6 点）生成“明天退房”的清洁单：先单独拉一遍明天退房、明天和后天入住的订单
+// （当天会有临时单、取消单），再生成清洁单。只拉这几十个订单，很快。管理员也可以在工单页手动触发。
+async function cleaningRun(db: ReturnType<typeof adminClient>) {
+  const today = sydneyToday(), tomorrow = addDays(today, 1)
+  const t = await hostawayToken()
+  const { data: props } = await db.from('properties').select('id, hostaway_id').not('hostaway_id', 'is', null)
+  const byHost = new Map((props ?? []).map((p) => [Number(p.hostaway_id), p.id as number]))
+  const [outs, ins] = await Promise.all([
+    hostawayAll(t, `/reservations?departureStartDate=${tomorrow}&departureEndDate=${tomorrow}`, 10),
+    hostawayAll(t, `/reservations?arrivalStartDate=${tomorrow}&arrivalEndDate=${addDays(tomorrow, 1)}`, 10),
+  ])
+  const rows = [...new Map([...outs, ...ins].map((r) => resvRow(r, byHost)).filter((r) => r.id).map((r) => [r.id, r])).values()]
+  for (let i = 0; i < rows.length; i += 200) await db.from('reservations').upsert(rows.slice(i, i + 200), { onConflict: 'id' })
+  const cleaning = await autoCleaning(db, today)
+  return { date: tomorrow, reservationsRefreshed: rows.length, cleaning }
+}
+
 export default async function handler(req: Req, res: Res) {
   const db = adminClient()
   const h = req.headers.authorization
@@ -50,6 +77,11 @@ export default async function handler(req: Req, res: Res) {
     const c = await authenticate(req, res, db)
     if (!c) return
     if (c.role !== 'admin') return res.status(403).json({ error: '只有管理员可以手动同步。' })
+  }
+
+  if ((req.query?.mode ?? req.body?.mode) === 'cleaning') {
+    try { return res.status(200).json({ done: true, ...(await cleaningRun(db)) }) }
+    catch (e) { return res.status(500).json({ error: (e as Error).message }) }
   }
 
   const t0 = Date.now()
@@ -121,14 +153,7 @@ export default async function handler(req: Req, res: Res) {
       }
       st.counts.reservationsLookbackDays = st.lookback
       const finished = await pull(`/reservations?departureStartDate=${addDays(today, -st.lookback)}`, 'resOffset', async (resv) => {
-        const rows = resv.map((r) => ({
-          id: Number(r.id), property_id: byHost.get(Number(r.listingMapId)) ?? null, listing_id: num(r.listingMapId),
-          channel_name: channelOf(Number(r.channelId), r.channelName), status: r.status ?? null,
-          guest_name: r.guestName ?? ([r.guestFirstName, r.guestLastName].filter(Boolean).join(' ') || null),
-          arrival_date: dateOnly(r.arrivalDate), departure_date: dateOnly(r.departureDate), nights: num(r.nights),
-          total_price: num(r.totalPrice), cleaning_fee: num(r.cleaningFee), channel_commission: num(r.channelCommissionAmount),
-          currency: r.currency ?? null, reserved_at: r.reservationDate ?? null, raw: r, synced_at: new Date().toISOString(),
-        })).filter((r) => r.id)
+        const rows = resv.map((r) => resvRow(r, byHost)).filter((r) => r.id)
         if (rows.length) await db.from('reservations').upsert(rows, { onConflict: 'id' })
       })
       st.counts.reservations = st.resOffset ?? 0
@@ -136,7 +161,7 @@ export default async function handler(req: Req, res: Res) {
     }
 
     if (st.phase === 'cleaning') {
-      st.counts.autoCleaning = await autoCleaning(db, today)
+      st.counts.autoCleaning = await autoCleaning(db, today, false)   // 每天凌晨的同步不再生成清洁单（改在下午 3 点生成），只处理已取消订单的清洁单
       st.counts.cleaningFeeChanges = await syncGuestCleaningFee(db, today)
       st.counts.orderAlerts = await detectOrderAlerts(db, today)
       st.phase = 'reviews'; await save()
@@ -255,7 +280,7 @@ async function detectOrderAlerts(db: ReturnType<typeof adminClient>, today: stri
 
 // 生成清洁单：每天同步时，只生成“明天退房”的订单（提前一天派发）。当天退房的订单前一天已经生成过。
 // 房东自己做清洁的房源跳过。生成的清洁单都进“待派单”，由助理在工单页手动（可一键批量）派发给清洁公司，系统不自动派、不自动发通知。
-async function autoCleaning(db: ReturnType<typeof adminClient>, today: string) {
+async function autoCleaning(db: ReturnType<typeof adminClient>, today: string, generate = true) {
   const { data: pr } = await db.from('properties').select('id, cleaning_by')
   const ownerCleans = new Set((pr ?? []).filter((p) => p.cleaning_by === '房东自己').map((p) => p.id as number))
 
@@ -266,7 +291,7 @@ async function autoCleaning(db: ReturnType<typeof adminClient>, today: string) {
   const { data: have } = await db.from('work_orders').select('reservation_id').eq('type', '清洁').not('reservation_id', 'is', null)
   const haveSet = new Set((have ?? []).map((h) => Number(h.reservation_id)))
 
-  const fresh = (outs ?? []).filter((r) => active(r.status) && !haveSet.has(Number(r.id)) && !ownerCleans.has(r.property_id as number)).map((r) => {
+  const fresh = (generate ? (outs ?? []) : []).filter((r) => active(r.status) && !haveSet.has(Number(r.id)) && !ownerCleans.has(r.property_id as number)).map((r) => {
     const dep = String(r.departure_date)
     const urgent = arrivals.some((a) => a.property_id === r.property_id && a.id !== r.id && String(a.arrival_date) >= dep && String(a.arrival_date) <= addDays(dep, 1))
     return {

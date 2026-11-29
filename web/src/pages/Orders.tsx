@@ -44,6 +44,7 @@ export default function Orders({ scope = 'other' }: { scope?: 'repair' | 'other'
   const [filter, setFilter] = useState('全部')
   const [adding, setAdding] = useState(false)
   const [dispatching, setDispatching] = useState(false)
+  const [genBusy, setGenBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(true)
@@ -89,6 +90,15 @@ export default function Orders({ scope = 'other' }: { scope?: 'repair' | 'other'
     setMsg('已删除这张工单。'); load()
   }
 
+  // 管理员手动生成明天退房的清洁单（平时每天北京时间下午 3 点自动生成）
+  const generateClean = async () => {
+    setErr(''); setMsg(''); setGenBusy(true)
+    const [r, e] = await callApi<{ date: string; reservationsRefreshed: number; cleaning: { created: number; cancelled: number } }>('cron-hostaway', { mode: 'cleaning' })
+    setGenBusy(false)
+    if (e) { setErr(e); return }
+    setMsg(`已生成 ${r!.date} 退房的清洁单：新增 ${r!.cleaning.created} 张${r!.cleaning.cancelled ? `，因订单取消作废 ${r!.cleaning.cancelled} 张` : ''}（核对了 ${r!.reservationsRefreshed} 个相关订单）。`)
+    load()
+  }
   const pendingClean = rows.filter((r) => r.type === '清洁' && r.status === '待派单' && mineAid(r.property?.assistant_id))
 
   const inScope = (r: Order) => (r.type === '维修') === isRepair
@@ -109,7 +119,7 @@ export default function Orders({ scope = 'other' }: { scope?: 'repair' | 'other'
 
   return (
     <div>
-      <div className="title-row">{isRepair ? <h2 style={{ margin: 0 }}>维修单</h2> : <h1>工单</h1>}<span className="btn-row" style={{ margin: 0 }}>{!isRepair && <button className="ghost" disabled={!pendingClean.length} onClick={() => setDispatching(true)}>一键派发清洁单（{pendingClean.length}）</button>}<button className="primary small-btn" onClick={() => setAdding(true)}>{isRepair ? '＋ 新建维修单' : '＋ 新建工单'}</button></span></div>
+      <div className="title-row">{isRepair ? <h2 style={{ margin: 0 }}>维修单</h2> : <h1>工单</h1>}<span className="btn-row" style={{ margin: 0 }}>{!isRepair && profile?.role === 'admin' && <button className="ghost" disabled={genBusy} onClick={generateClean}>{genBusy ? '生成中…' : '生成明天的清洁单'}</button>}{!isRepair && <button className="ghost" disabled={!pendingClean.length} onClick={() => setDispatching(true)}>一键派发清洁单（{pendingClean.length}）</button>}<button className="primary small-btn" onClick={() => setAdding(true)}>{isRepair ? '＋ 新建维修单' : '＋ 新建工单'}</button></span></div>
       <div className="pills">{(isRepair ? REPAIR_FILTERS : FILTERS).map((f) => <button key={f} className={f === filter ? 'pill on' : 'pill'} onClick={() => setFilter(f)}>{f}</button>)}</div>
       {msg && <div className="ok">{msg}</div>}
       {err && <div className="err-box">{err}</div>}
