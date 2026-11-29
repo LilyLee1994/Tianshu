@@ -14,7 +14,7 @@ import { coveredAssistantIds } from '../lib/cover'
 import { useTasks, TaskNote, AddTask, taskLevel } from './TaskList'
 
 type Lv = 'red' | 'orange' | 'yellow' | 'blue'
-interface Todo { tag: string; text: string; to: string; cls: string; lv: Lv }
+interface Todo { tag: string; text: string; to: string; cls: string; lv: Lv; key?: string }
 const LV: { k: Lv; label: string; hint: string }[] = [
   { k: 'red', label: '紧急', hint: '差评、订单异常、待派单、合同 7 天内到期、优先级高的待办' },
   { k: 'orange', label: '尽快', hint: '索赔待提交、确认费用、通知房东、明天入住但清洁没完成、特殊折扣待平账、合同 30 天内到期、已过期的待办' },
@@ -32,6 +32,18 @@ export default function Dashboard() {
   const syncNow = () => startSync(loadRun)
   const [todos, setTodos] = useState<Todo[]>([])
   // 管理员等非助理角色：待办卡片上标出负责这套房的助理（按房源名匹配，取最长匹配）
+  const [snoozes, setSnoozes] = useState<{ key: string; until: string; note: string | null }[]>([])
+  const [snoozeFor, setSnoozeFor] = useState<string | null>(null)
+  const [snoozeErr, setSnoozeErr] = useState('')
+  const [reloadTick, setReloadTick] = useState(0)
+  const snooze = async (t: Todo, days: number | null) => {
+    if (!t.key) return
+    const until = days === null ? '9999-12-31' : new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10)
+    const { error } = await supabase.from('todo_snoozes').upsert({ key: t.key, until, note: t.text.slice(0, 120) }, { onConflict: 'key' })
+    if (error) { setSnoozeErr(/todo_snoozes/.test(error.message) ? '还没有执行迁移 080（建 todo_snoozes 表）。' : error.message); return }
+    setSnoozeFor(null); setSnoozeErr(''); setReloadTick((n) => n + 1)
+  }
+  const unsnooze = async (key: string) => { await supabase.from('todo_snoozes').delete().eq('key', key); setReloadTick((n) => n + 1) }
   const [owners, setOwners] = useState<{ name: string; who: string }[]>([])
   useEffect(() => {
     if (!profile || profile.role === 'assistant') return
@@ -108,8 +120,8 @@ export default function Dashboard() {
           for (const h of (hp ?? []) as { id: number; name: string; assistant_id: string | null }[]) {
             if (stop.test(h.name) || !mine(h.assistant_id)) continue
             const e = by.get(h.id)
-            if (!e || e.days < 20) { t.push({ tag: '房源不可订', text: `${tagOf(h.assistant_id)}${h.name} · Hostaway 里没有未来 30 天的日历数据，房源可能已下架或没同步上`, to: `/properties?id=${h.id}`, cls: 'amber', lv: 'yellow' }); continue }
-            if (e.blocked >= 25) t.push({ tag: '房源不可订', text: `${tagOf(h.assistant_id)}${h.name} · 未来 30 天有 ${e.blocked} 天被关闭，不可订（不是已订出）`, to: `/properties?id=${h.id}`, cls: 'amber', lv: 'red' })
+            if (!e || e.days < 20) { t.push({ tag: '房源不可订', text: `${tagOf(h.assistant_id)}${h.name} · Hostaway 里没有未来 30 天的日历数据，房源可能已下架或没同步上`, to: `/properties?id=${h.id}`, cls: 'amber', lv: 'yellow', key: `unavail:${h.id}:nodata` }); continue }
+            if (e.blocked >= 25) t.push({ tag: '房源不可订', text: `${tagOf(h.assistant_id)}${h.name} · 未来 30 天有 ${e.blocked} 天被关闭，不可订（不是已订出）`, to: `/properties?id=${h.id}`, cls: 'amber', lv: 'red', key: `unavail:${h.id}:closed` })
           }
         }
       } catch { /* 检查失败不影响其他待办 */ }
@@ -208,9 +220,16 @@ export default function Dashboard() {
       }
       const rank: Record<Lv, number> = { red: 0, orange: 1, yellow: 2, blue: 3 }
       t.sort((a, b) => rank[a.lv] - rank[b.lv])
+      // 已被“暂不提醒”的待办：没到期的先不显示
+      const snRes = await supabase.from('todo_snoozes').select('key, until, note')
+      const todayS = new Date().toISOString().slice(0, 10)
+      const snRows = (snRes.error ? [] : (snRes.data ?? [])) as { key: string; until: string; note: string | null }[]
+      setSnoozes(snRows.filter((x) => x.until >= todayS))
+      const hidden = new Set(snRows.filter((x) => x.until >= todayS).map((x) => x.key))
+      for (let i = t.length - 1; i >= 0; i--) if (t[i].key && hidden.has(t[i].key!)) t.splice(i, 1)
       setTodos(profile?.role === 'finance' ? t.filter((x) => x.tag === '特殊折扣待平账') : profile?.role === 'onboarding' ? t.filter((x) => ['上线流程', '可上线', '合同', '到期', '排班'].includes(x.tag)) : t); setStats({ pending, doing, incomplete }); setLoading(false)
     })
-  }, [])
+  }, [reloadTick])
 
   if (loading) return <Loading />
   return (
@@ -236,11 +255,21 @@ export default function Dashboard() {
       <div className="notes">
         {[...LV.map((l) => l.k)].flatMap((k) => [
           ...todos.filter((t) => t.lv === k).map((t, i) => (
-            <button key={`s${k}${i}`} className={`note ${t.lv}`} onClick={() => nav(t.to)}>
+            <div key={`s${k}${i}`} role="button" tabIndex={0} className={`note ${t.lv}`} onClick={() => nav(t.to)} onKeyDown={(e) => { if (e.key === 'Enter') nav(t.to) }}>
               <span className="note-tag">{t.tag}</span>
               <span className="note-text">{t.text}</span>
               {whoOf(t.text) && <span className="note-who">负责助理：{whoOf(t.text)}</span>}
-            </button>
+              {t.key && (snoozeFor === t.key
+                ? <span className="note-snooze" onClick={(e) => e.stopPropagation()}>
+                    <span className="small">暂不提醒：</span>
+                    <button data-nopending onClick={() => snooze(t, 7)}>7 天</button>
+                    <button data-nopending onClick={() => snooze(t, 30)}>30 天</button>
+                    <button data-nopending onClick={() => snooze(t, null)}>一直不提醒</button>
+                    <button data-nopending className="plain" onClick={() => setSnoozeFor(null)}>取消</button>
+                    {snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}
+                  </span>
+                : <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button data-nopending onClick={() => { setSnoozeErr(''); setSnoozeFor(t.key!) }}>已确认，暂不提醒</button></span>)}
+            </div>
           )),
           ...tasks.filter((t) => taskLevel(t) === k).sort((a, b) => a.due_at.localeCompare(b.due_at)).map((t) => <TaskNote key={`t${t.id}`} t={t} onChanged={loadTasks} onErr={setTaskErr} />),
         ])}
@@ -252,6 +281,17 @@ export default function Dashboard() {
         )}
         {!todos.length && !tasks.length && <p className="muted">暂时没有要处理的。</p>}
       </div>
+      {profile?.role === 'admin' && snoozes.length > 0 && (
+        <details style={{ marginTop: 14 }}>
+          <summary>已暂不提醒的待办（{snoozes.length}）</summary>
+          <div className="table-wrap" style={{ border: 0, marginTop: 8 }}>
+            <table style={{ minWidth: 0, width: '100%' }}>
+              <thead><tr><th>内容</th><th>不提醒到</th><th>操作</th></tr></thead>
+              <tbody>{snoozes.map((x) => <tr key={x.key}><td>{x.note ?? x.key}</td><td>{x.until === '9999-12-31' ? '一直' : x.until}</td><td><button className="ghost" data-nopending onClick={() => unsnooze(x.key)}>恢复提醒</button></td></tr>)}</tbody>
+            </table>
+          </div>
+        </details>
+      )}
     </div>
   )
 }
