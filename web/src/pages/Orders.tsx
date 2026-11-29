@@ -125,7 +125,7 @@ export default function Orders({ scope = 'other' }: { scope?: 'repair' | 'other'
       {err && <div className="err-box">{err}</div>}
       <div className="table-wrap">
         <table style={{ minWidth: 980 }}>
-          <thead><tr><th>日期</th><th>房源</th><th>内容</th><th>{isRepair ? '师傅' : '执行'}</th><th>状态</th><th>费用</th><th>操作</th></tr></thead>
+          <thead><tr><th>日期</th><th>房源</th><th>{isRepair ? '内容' : '备注'}</th><th>{isRepair ? '师傅' : '执行'}</th><th>状态</th><th>费用</th><th>操作</th></tr></thead>
           <tbody>
             {list.map((o) => <OrderRow key={o.id} o={o} workers={workers} notes={o.reservation_id ? notes[Number(o.reservation_id)] : undefined} onUpdate={update} onRemove={remove} focus={o.id === focusId} hideType />)}
           </tbody>
@@ -185,7 +185,7 @@ function OrderRow({ o, workers, notes, onUpdate, onRemove, focus, hideType }: { 
     <tr id={`wo-${o.id}`} className={focus ? 'focus-row' : undefined}>
       <td>{o.created_at.slice(5, 10).replace('-', '/')}</td>
       <td><b>{o.property?.name}</b>{o.urgent && <span className="chip amber">次日入住</span>}</td>
-      {!hideType && <td>{o.type}</td>}<td>{cleanDesc(o.description) || '—'}{o.remark && <div className="muted small">备注：{o.remark}</div>}{notes && <ResvNoteBox n={notes} />}{o.damage_report && <div className="muted small">清洁上报损坏：{o.damage_report} <button className="task-btn" onClick={() => nav(`/claims?property=${o.property_id}`)}>已转入索赔，去查看</button></div>}</td><td>{who}</td>
+      {!hideType && <td>{o.type}</td>}<td>{(() => { const d = cleanDesc(o.description); const t = o.type === '维修' ? d : (/^退房清洁/.test(d) ? '' : d); const has = t || o.remark || notes || o.damage_report; return t || (has ? null : '—') })()}{o.remark && <div className="muted small">备注：{o.remark}</div>}{notes && <ResvNoteBox n={notes} />}{o.damage_report && <div className="muted small">清洁上报损坏：{o.damage_report} <button className="task-btn" onClick={() => nav(`/claims?property=${o.property_id}`)}>已转入索赔，去查看</button></div>}</td><td>{who}</td>
       <td><span className={chipOf(o.status)}>{o.status}</span></td>
       <td>{o.type === '清洁' ? '—' : o.type === '维修' && o.payer === '房东' && o.owner_charge != null && Number(o.owner_charge) !== Number(o.amount) ? <>成本 {money(o.amount)}<div className="muted small">收房东 {money(o.owner_charge)}（赚 {money(Number(o.owner_charge) - Number(o.amount ?? 0))}）</div></> : `${money(o.amount)}（${o.payer}）`}{o.type === '维修' && o.status === '已完成' && <div>{o.settled_at ? <span className="chip green" style={{ marginLeft: 0 }}>已和师傅结算</span> : <span className="muted small">未和师傅结算</span>}</div>}</td>
       <td>{action}
