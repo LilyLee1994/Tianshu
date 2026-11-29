@@ -24,7 +24,7 @@ function Block({ title, count, rows, cols }: { title: string; count: number | nu
 
 
 // ===== Hostaway 房源配对：列出 Hostaway 里没关联到档案的房源，手动选档案配上 =====
-type HL = { id: number; internal: string; name: string; external: string }
+type HL = { id: number; internal: string; name: string; external: string; address?: string }
 type UP = { id: number; name: string; legacy: boolean }
 const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, ' ').trim()
 const score = (a: string, b: string) => {
@@ -62,10 +62,18 @@ function LinkPanel() {
     setMsg(`已配对：${h.internal || h.name}${r?.warn ? `（提示：${r.warn}）` : ''}`)
     setData((d) => d && { ...d, hostaway: d.hostaway.filter((x) => x.id !== h.id), unlinked: d.unlinked.filter((u) => String(u.id) !== pid) })
   }
+  const create = async (h: HL) => {
+    setSaving(h.id); setErr('')
+    const [r, e] = await callApi<{ ok: boolean; warn?: string | null }>('hostaway-link', { action: 'create', hostaway_id: h.id, name: (h.internal || h.name).trim(), address: h.address ?? '' })
+    setSaving(null)
+    if (e) { setErr(e); return }
+    setMsg(`已新建档案：${h.internal || h.name}（记得到“房源档案”里分配助理、补全资料）${r?.warn ? `（提示：${r.warn}）` : ''}`)
+    setData((d) => d && { ...d, hostaway: d.hostaway.filter((x) => x.id !== h.id) })
+  }
   return (
     <section className="card" style={{ marginBottom: 16 }}>
       <h3 style={{ marginTop: 0 }}>Hostaway 房源配对</h3>
-      <p className="muted small">同步是按房源名字自动配对的，名字对不上的会留在这里。选好对应的房源档案、点“配对”，这套房的订单和评价就会归到它名下。已经系统推荐了名字最像的，请核对后再点。</p>
+      <p className="muted small">同步是按房源名字自动配对的，名字对不上的会留在这里。选好对应的房源档案、点“配对”，这套房的订单和评价就会归到它名下；如果系统里根本没有这套房，点“新建档案”，会按 Hostaway 里的名字新建一条。已经系统推荐了名字最像的，请核对后再点。</p>
       <button className="primary small-btn" onClick={load} disabled={busy}>{busy ? '读取中，约十几秒…' : data ? '重新读取' : '读取对不上的房源'}</button>
       {err && <p className="error">{err}</p>}
       {msg && <p className="small" style={{ color: '#0a7a56' }}>{msg}</p>}
@@ -84,7 +92,7 @@ function LinkPanel() {
                       <option value="">选择档案…</option>
                       {data.unlinked.map((u) => <option key={u.id} value={u.id}>{u.name}{u.legacy ? '（旧房源）' : ''}</option>)}
                     </select></td>
-                    <td><button disabled={!pick[h.id] || saving === h.id} onClick={() => link(h)}>{saving === h.id ? '配对中…' : '配对'}</button></td>
+                    <td><button disabled={!pick[h.id] || saving === h.id} onClick={() => link(h)}>{saving === h.id ? '处理中…' : '配对'}</button><button className="ghost" disabled={saving === h.id} title="系统里没有这套房：按 Hostaway 的名字新建一条房源档案" onClick={() => create(h)}>新建档案</button></td>
                   </tr>
                 ))}</tbody>
               </table>
