@@ -27,7 +27,6 @@ export function Constellation() {
         <ellipse className="c-line" cx="50" cy="50" rx="45" ry="13" pathLength={100} transform="rotate(-28 50 50)" strokeOpacity=".5" strokeWidth=".35" style={{ animationDelay: '.6s' }} />
       </g>
       <g className="c-star" style={{ animationDelay: '1s' }}>
-        <path d={SPARK} transform="translate(50 50) scale(8 15)" fill="#0a7a56" />
         <circle cx="50" cy="14" r="1.1" fill="#0a7a56" /><circle cx="50" cy="86" r="1.1" fill="#0a7a56" />
         <circle cx="14" cy="50" r=".9" fill="#0a7a56" /><circle cx="86" cy="50" r=".9" fill="#0a7a56" />
         <circle cx="86.6" cy="29.6" r="2.1" fill="#34b68a" />

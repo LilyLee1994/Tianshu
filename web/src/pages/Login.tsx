@@ -18,21 +18,15 @@ export default function Login() {
 
   return (
     <div className="login-wrap">
-      <section className="login-sky">
-        <div className="login-brand"><LogoMark size={40} id="lg" /><div><b>天枢</b><span>房源运营平台</span></div></div>
-        <Constellation />
-      </section>
-      <section className="login-pane">
-        <form className="login-form" onSubmit={submit}>
-          <h1>登录</h1>
-          <p className="muted">用管理员给你的账号和密码。</p>
-          <label>账号<input value={account} onChange={(e) => setAccount(e.target.value)} autoFocus autoComplete="username" /></label>
-          <label>密码<input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="current-password" /></label>
-          {err && <div className="err">{err}</div>}
-          <button className="primary" disabled={busy}>{busy ? '登录中…' : '登录'}</button>
-          <p className="muted small">忘记密码请联系管理员重置。</p>
-        </form>
-      </section>
+      <Constellation />
+      <form className="login-form" onSubmit={submit}>
+        <div className="login-brand"><LogoMark size={56} id="lg" /><b>天枢</b><span>房源运营平台</span></div>
+        <label>账号<input value={account} onChange={(e) => setAccount(e.target.value)} autoFocus autoComplete="username" /></label>
+        <label>密码<input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="current-password" /></label>
+        {err && <div className="err">{err}</div>}
+        <button className="primary" disabled={busy}>{busy ? '登录中…' : '登录'}</button>
+        <p className="muted small">忘记密码请联系管理员重置。</p>
+      </form>
     </div>
   )
 }
