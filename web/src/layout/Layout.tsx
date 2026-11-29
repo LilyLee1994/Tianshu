@@ -43,7 +43,7 @@ export default function Layout() {
   return (
     <div className="shell">
       <aside>
-        <div className="brand"><LogoMark size={38} id="sb" /><div><b>天枢</b><span>房源运营平台</span></div></div>
+        <div className="brand"><LogoMark size={38} id="sb" /><div><b>天枢</b><span>房源运营中台</span></div></div>
         <nav>
           {NAV.filter((n) => n.roles.includes(profile.role)).map((n, i, arr) => (
             <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => (isActive ? 'on' : '') + (i > 0 && arr[i - 1].g !== n.g ? ' gap' : '')}><NavIcon name={n.icon} />{n.label}</NavLink>

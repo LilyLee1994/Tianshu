@@ -20,7 +20,7 @@ export default function Login() {
     <div className="login-wrap">
       <Constellation />
       <form className="login-form" onSubmit={submit}>
-        <div className="login-brand"><LogoMark size={56} id="lg" /><b>天枢</b><span>房源运营平台</span></div>
+        <div className="login-brand"><LogoMark size={56} id="lg" /><b>天枢</b><span>房源运营中台</span></div>
         <label>账号<input value={account} onChange={(e) => setAccount(e.target.value)} autoFocus autoComplete="username" /></label>
         <label>密码<input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} autoComplete="current-password" /></label>
         {err && <div className="err">{err}</div>}
