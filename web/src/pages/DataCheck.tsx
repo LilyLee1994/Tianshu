@@ -24,7 +24,7 @@ function Block({ title, count, rows, cols }: { title: string; count: number | nu
 
 
 // ===== Hostaway 房源配对：列出 Hostaway 里没关联到档案的房源，手动选档案配上 =====
-type HL = { id: number; internal: string; name: string; external: string; address?: string }
+type HL = { id: number; internal: string; name: string; external: string; address?: string; dup?: { name: string; hostaway_id: number } | null }
 type UP = { id: number; name: string; legacy: boolean }
 const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, ' ').trim()
 const score = (a: string, b: string) => {
@@ -86,13 +86,13 @@ function LinkPanel() {
                 <thead><tr><th>Hostaway 房源（内部名）</th><th>Hostaway ID</th><th>对应的房源档案</th><th>操作</th></tr></thead>
                 <tbody>{data.hostaway.map((h) => (
                   <tr key={h.id}>
-                    <td>{h.internal || h.name}{h.internal && h.name && h.name !== h.internal && <div className="muted small">{h.name}</div>}</td>
+                    <td>{h.internal || h.name}{h.internal && h.name && h.name !== h.internal && <div className="muted small">{h.name}</div>}{h.dup && <div className="small" style={{ color: '#9a5a00' }}>档案里已有同名房源「{h.dup.name}」，它关联的是另一个 Hostaway ID：{h.dup.hostaway_id}（这里的 {h.id} 可能是 Hostaway 里重复建的房源）</div>}</td>
                     <td>{h.id}</td>
                     <td><select value={pick[h.id] ?? ''} onChange={(e) => setPick({ ...pick, [h.id]: e.target.value })}>
                       <option value="">选择档案…</option>
                       {data.unlinked.map((u) => <option key={u.id} value={u.id}>{u.name}{u.legacy ? '（旧房源）' : ''}</option>)}
                     </select></td>
-                    <td><button disabled={!pick[h.id] || saving === h.id} onClick={() => link(h)}>{saving === h.id ? '处理中…' : '配对'}</button><button className="ghost" disabled={saving === h.id} title="系统里没有这套房：按 Hostaway 的名字新建一条房源档案" onClick={() => create(h)}>新建档案</button></td>
+                    <td><button disabled={!pick[h.id] || saving === h.id} onClick={() => link(h)}>{saving === h.id ? '处理中…' : '配对'}</button>{!h.dup && <button className="ghost" disabled={saving === h.id} title="系统里没有这套房：按 Hostaway 的名字新建一条房源档案" onClick={() => create(h)}>新建档案</button>}</td>
                   </tr>
                 ))}</tbody>
               </table>

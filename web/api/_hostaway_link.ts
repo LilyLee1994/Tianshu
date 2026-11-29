@@ -28,7 +28,7 @@ export async function linkHandler(req: Req, res: Res) {
       const { data: used } = await db.from('properties').select('id, name').eq('hostaway_id', hid).limit(1)
       if (used?.length) { res.status(400).json({ error: `这个 Hostaway 房源已经关联了「${used[0].name}」` }); return }
       const { data: ins, error } = await db.from('properties').insert({ name, address: String(req.body?.address ?? '').trim() || null, hostaway_id: hid, hostaway_synced_at: new Date().toISOString() }).select('id').single()
-      if (error || !ins) { res.status(400).json({ error: error?.code === '23505' ? `档案里已经有叫「${name}」的房源了，请改用“配对”` : (error?.message ?? '新建失败') }); return }
+      if (error || !ins) { res.status(400).json({ error: error?.code === '23505' ? `档案里已经有叫「${name}」的房源了` : (error?.message ?? '新建失败') }); return }
       const a = await db.from('reservations').update({ property_id: ins.id }).eq('listing_id', hid).is('property_id', null)
       const b = await db.from('reviews').update({ property_id: ins.id }).eq('listing_id', hid).is('property_id', null)
       res.status(200).json({ ok: true, warn: a.error?.message || b.error?.message || null })
@@ -39,8 +39,11 @@ export async function linkHandler(req: Req, res: Res) {
     const listings = await hostawayAll(t, '/listings', 10)
     const { data: props } = await db.from('properties').select('id, name, hostaway_id, legacy')
     const known = new Set((props ?? []).filter((p) => p.hostaway_id).map((p) => Number(p.hostaway_id)))
+    const byName = new Map((props ?? []).filter((p) => p.hostaway_id).map((p) => [String(p.name).trim().toLowerCase(), { name: String(p.name), hostaway_id: Number(p.hostaway_id) }]))
     const hostaway = listings.filter((l) => l.id && !known.has(Number(l.id))).map((l) => ({
       id: Number(l.id), internal: l.internalListingName ?? '', name: l.name ?? '', external: l.externalListingName ?? '', address: l.address ?? l.publicAddress ?? '',
+      // 档案里已有同名房源、并且已经关联了另一个 Hostaway ID：多半是 Hostaway 里重复建了房源
+      dup: [l.internalListingName, l.name].map((x) => byName.get(String(x ?? '').trim().toLowerCase())).find(Boolean) ?? null,
     }))
     const unlinked = (props ?? []).filter((p) => !p.hostaway_id).map((p) => ({ id: p.id as number, name: String(p.name), legacy: !!p.legacy }))
     res.status(200).json({ hostaway, unlinked, total: listings.length })
