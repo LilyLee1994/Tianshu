@@ -312,7 +312,10 @@ nav a.on::before { content: ''; position: absolute; left: -12px; top: 10px; bott
 
 .loading-orbit b { background: none; border-radius: 0; box-shadow: none; animation: none; width: 46px; height: 46px; }
 
-/* 加载动画：行星绕星轨；中间的星轻轻呼吸 */
+/* 加载动画：小球绕圆形轨道转；logo 中间的星忽明忽暗 */
 .loading-planet { display: block; }
-.loading-star { animation: loading-breathe 2.4s ease-in-out infinite; }
-@keyframes loading-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.loading-orbit-ball { transform-origin: 64px 64px; animation: loading-orbit 2s linear infinite; }
+.loading-star { animation: loading-twinkle 1.6s ease-in-out infinite; }
+@keyframes loading-orbit { to { transform: rotate(360deg); } }
+@keyframes loading-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .loading-orbit-ball, .loading-star { animation-duration: 6s; } }
