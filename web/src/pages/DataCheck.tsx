@@ -22,6 +22,81 @@ function Block({ title, count, rows, cols }: { title: string; count: number | nu
   )
 }
 
+
+// ===== Hostaway 房源配对：列出 Hostaway 里没关联到档案的房源，手动选档案配上 =====
+type HL = { id: number; internal: string; name: string; external: string }
+type UP = { id: number; name: string; legacy: boolean }
+const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, ' ').trim()
+const score = (a: string, b: string) => {
+  const A = new Set(norm(a).split(' ').filter(Boolean)), B = new Set(norm(b).split(' ').filter(Boolean))
+  if (!A.size || !B.size) return 0
+  let n = 0; A.forEach((w) => { if (B.has(w)) n++ })
+  return n / Math.max(A.size, B.size)
+}
+function LinkPanel() {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [data, setData] = useState<{ hostaway: HL[]; unlinked: UP[]; total: number } | null>(null)
+  const [pick, setPick] = useState<Record<number, string>>({})
+  const [saving, setSaving] = useState<number | null>(null)
+  const [msg, setMsg] = useState('')
+  const load = async () => {
+    setBusy(true); setErr(''); setMsg('')
+    const [r, e] = await callApi<{ hostaway: HL[]; unlinked: UP[]; total: number }>('hostaway-link', { action: 'list' })
+    setBusy(false)
+    if (e || !r) { setErr(e ?? '读取失败'); return }
+    setData(r)
+    const init: Record<number, string> = {}
+    for (const h of r.hostaway) {
+      const best = r.unlinked.map((u) => ({ u, sc: Math.max(score(u.name, h.internal), score(u.name, h.name), score(u.name, h.external)) })).sort((a, b) => b.sc - a.sc)[0]
+      if (best && best.sc >= 0.5) init[h.id] = String(best.u.id)
+    }
+    setPick(init)
+  }
+  const link = async (h: HL) => {
+    const pid = pick[h.id]; if (!pid) return
+    setSaving(h.id); setErr('')
+    const [r, e] = await callApi<{ ok: boolean; warn?: string | null }>('hostaway-link', { action: 'link', property_id: Number(pid), hostaway_id: h.id })
+    setSaving(null)
+    if (e) { setErr(e); return }
+    setMsg(`已配对：${h.internal || h.name}${r?.warn ? `（提示：${r.warn}）` : ''}`)
+    setData((d) => d && { ...d, hostaway: d.hostaway.filter((x) => x.id !== h.id), unlinked: d.unlinked.filter((u) => String(u.id) !== pid) })
+  }
+  return (
+    <section className="card" style={{ marginBottom: 16 }}>
+      <h3 style={{ marginTop: 0 }}>Hostaway 房源配对</h3>
+      <p className="muted small">同步是按房源名字自动配对的，名字对不上的会留在这里。选好对应的房源档案、点“配对”，这套房的订单和评价就会归到它名下。已经系统推荐了名字最像的，请核对后再点。</p>
+      <button className="primary small-btn" onClick={load} disabled={busy}>{busy ? '读取中，约十几秒…' : data ? '重新读取' : '读取对不上的房源'}</button>
+      {err && <p className="error">{err}</p>}
+      {msg && <p className="small" style={{ color: '#0a7a56' }}>{msg}</p>}
+      {data && (
+        <>
+          <p className="muted small">Hostaway 一共 {data.total} 套房源；没关联档案的有 {data.hostaway.length} 套；档案里还没关联 Hostaway 的有 {data.unlinked.length} 套。</p>
+          {data.hostaway.length > 0 && (
+            <div className="table-wrap" style={{ border: 0 }}>
+              <table style={{ minWidth: 760, width: '100%' }}>
+                <thead><tr><th>Hostaway 房源（内部名）</th><th>Hostaway ID</th><th>对应的房源档案</th><th>操作</th></tr></thead>
+                <tbody>{data.hostaway.map((h) => (
+                  <tr key={h.id}>
+                    <td>{h.internal || h.name}{h.internal && h.name && h.name !== h.internal && <div className="muted small">{h.name}</div>}</td>
+                    <td>{h.id}</td>
+                    <td><select value={pick[h.id] ?? ''} onChange={(e) => setPick({ ...pick, [h.id]: e.target.value })}>
+                      <option value="">选择档案…</option>
+                      {data.unlinked.map((u) => <option key={u.id} value={u.id}>{u.name}{u.legacy ? '（旧房源）' : ''}</option>)}
+                    </select></td>
+                    <td><button disabled={!pick[h.id] || saving === h.id} onClick={() => link(h)}>{saving === h.id ? '配对中…' : '配对'}</button></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+          {data.hostaway.length === 0 && <p className="muted small">Hostaway 里的房源都已经关联了档案。</p>}
+        </>
+      )}
+    </section>
+  )
+}
+
 export default function DataCheck() {
   const [res, setRes] = useState<{ n: number | null; rows: Row[] }>({ n: null, rows: [] })
   const [rev, setRev] = useState<{ n: number | null; rows: Row[] }>({ n: null, rows: [] })
@@ -81,6 +156,7 @@ export default function DataCheck() {
     <div>
       <h1>同步数据检查</h1>
       <p className="muted">看一眼 Hostaway 同步下来的数据对不对：哪一列是空的，说明字段还没对上，告诉开发就行。</p>
+      <LinkPanel />
       <section className="card" style={{ marginBottom: 16 }}>
         <h3 style={{ marginTop: 0 }}>Hostaway 字段盘点</h3>
         <p className="muted small">看你的 Hostaway 账号实际能拿到哪些内容、每个字段有多少条填了值。姓名、联系方式、密码、评价正文不会显示。</p>
