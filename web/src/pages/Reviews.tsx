@@ -95,20 +95,17 @@ export default function Reviews() {
         </div>
         <div className="table-wrap" style={{ border: 0 }}>
           <table style={{ minWidth: 900 }}>
-            <thead><tr><th>房源</th><th>负责助理</th><th>平台</th><th>评分</th><th>日期</th><th>评价内容</th><th>处理</th></tr></thead>
+            <thead><tr><th>房源</th><th>负责助理</th><th>平台</th><th>评分</th><th>日期</th><th>评价内容</th><th>状态</th><th>操作</th></tr></thead>
             <tbody>{bad.map((r) => (
               <tr key={r.id} id={`rv-${r.id}`} className={r.id === focusId ? 'focus-row' : undefined}>
                 <td>{pById.get(r.property_id)?.name}</td><td>{pById.get(r.property_id)?.assistant?.name ?? '—'}</td>
                 <td>{r.channel_name}</td><td style={{ color: '#b3261e', fontWeight: 600 }}>{showScore(r.channel_name, Number(r.rating))}</td>
                 <td>{r.reviewed_at.slice(0, 10)}</td><td style={{ maxWidth: 360 }}>{r.text ? r.text.slice(0, 160) : <span className="muted">没有文字评价</span>}</td>
-                <td>
-                  {(() => { const a = acts.get(r.id); const st = a?.status ?? '待处理'
-                    return <span className="btn-row" style={{ margin: 0 }}>
-                      <span className={st === '待处理' ? 'chip amber' : 'chip green'} style={{ marginLeft: 0 }}>{st}</span>
-                      {st === '赔偿客人' && <span className="muted small">{money(a?.comp_amount)} {a?.payer}出 · {a?.result ?? ''}</span>}
-                      <button className="ghost" onClick={() => setHandling(r)}>处理</button>
-                    </span> })()}
-                </td>
+                {(() => { const a = acts.get(r.id); const st = a?.status ?? '待处理'
+                  return <>
+                    <td><span className={st === '待处理' ? 'chip amber' : 'chip green'} style={{ marginLeft: 0 }}>{st}</span>{st === '赔偿客人' && <div className="muted small" style={{ marginTop: 4 }}>{money(a?.comp_amount)} {a?.payer}出 · {a?.result ?? ''}</div>}</td>
+                    <td><button className="ghost" onClick={() => setHandling(r)}>处理</button></td>
+                  </> })()}
               </tr>
             ))}</tbody>
           </table>

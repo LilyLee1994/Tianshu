@@ -85,7 +85,7 @@ export default function Claims() {
       {msg && <p className="muted">{msg}</p>}
       <div className="table-wrap">
         <table style={{ minWidth: 1040 }}>
-          <thead><tr><th>日期</th><th>房源</th><th>入住人</th><th>平台</th><th>内容</th><th>发起人</th><th>申报金额</th><th>状态</th><th>到账金额</th><th></th></tr></thead>
+          <thead><tr><th>日期</th><th>房源</th><th>入住人</th><th>平台</th><th>内容</th><th>发起人</th><th>申报金额</th><th>状态</th><th>到账金额</th><th>操作</th></tr></thead>
           <tbody>{shown.map((r) => (
             <tr key={r.id} id={`cl-${r.id}`} className={r.id === focusId ? 'focus-row' : undefined}>
               <td>{r.occurred_date.slice(5)}</td><td>{r.property?.name}</td><td>{r.guest_name || '—'}</td><td>{r.platform}</td>

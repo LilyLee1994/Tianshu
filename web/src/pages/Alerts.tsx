@@ -51,7 +51,7 @@ export default function Alerts() {
       {msg && <p className="muted">{msg}</p>}
       <div className="table-wrap">
         <table className="tight" style={{ width: 'auto', minWidth: 0 }}>
-          <thead><tr><th>房源</th><th>负责人</th><th>类型</th><th>情况</th><th>客人</th><th>提醒时间</th>{done && <th>处理</th>}<th></th></tr></thead>
+          <thead><tr><th>房源</th><th>负责人</th><th>类型</th><th>情况</th><th>客人</th><th>提醒时间</th>{done && <th>处理</th>}<th>操作</th></tr></thead>
           <tbody>{shown.map((r) => (
             <tr key={`${r.reservation_id}${r.kind}`} id={`al-${r.reservation_id}-${r.kind}`} className={r.reservation_id === focusId ? 'focus-row' : undefined}>
               <td><b>{r.property?.name}</b></td><td>{r.property?.assistant?.name ?? <span className="muted">未分配</span>}</td><td><span className="chip amber">{r.kind}</span></td>
