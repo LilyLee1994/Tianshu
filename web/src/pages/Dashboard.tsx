@@ -33,15 +33,15 @@ export default function Dashboard() {
   const [todos, setTodos] = useState<Todo[]>([])
   // 管理员等非助理角色：待办卡片上标出负责这套房的助理（按房源名匹配，取最长匹配）
   const [snoozes, setSnoozes] = useState<{ key: string; until: string; note: string | null }[]>([])
-  const [snoozeFor, setSnoozeFor] = useState<string | null>(null)
   const [snoozeErr, setSnoozeErr] = useState('')
   const [reloadTick, setReloadTick] = useState(0)
-  const snooze = async (t: Todo, days: number | null) => {
+  const snooze = async (t: Todo) => {
     if (!t.key) return
-    const until = days === null ? '9999-12-31' : new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10)
+    const d = new Date(); d.setMonth(d.getMonth() + 8)
+    const until = d.toISOString().slice(0, 10)
     const { error } = await supabase.from('todo_snoozes').upsert({ key: t.key, until, note: t.text.slice(0, 120) }, { onConflict: 'key' })
     if (error) { setSnoozeErr(/todo_snoozes/.test(error.message) ? '还没有执行迁移 080（建 todo_snoozes 表）。' : error.message); return }
-    setSnoozeFor(null); setSnoozeErr(''); setReloadTick((n) => n + 1)
+    setSnoozeErr(''); setReloadTick((n) => n + 1)
   }
   const unsnooze = async (key: string) => { await supabase.from('todo_snoozes').delete().eq('key', key); setReloadTick((n) => n + 1) }
   const [owners, setOwners] = useState<{ name: string; who: string }[]>([])
@@ -259,16 +259,7 @@ export default function Dashboard() {
               <span className="note-tag">{t.tag}</span>
               <span className="note-text">{t.text}</span>
               {whoOf(t.text) && <span className="note-who">负责助理：{whoOf(t.text)}</span>}
-              {t.key && (snoozeFor === t.key
-                ? <span className="note-snooze" onClick={(e) => e.stopPropagation()}>
-                    <span className="small">暂不提醒：</span>
-                    <button data-nopending onClick={() => snooze(t, 7)}>7 天</button>
-                    <button data-nopending onClick={() => snooze(t, 30)}>30 天</button>
-                    <button data-nopending onClick={() => snooze(t, null)}>一直不提醒</button>
-                    <button data-nopending className="plain" onClick={() => setSnoozeFor(null)}>取消</button>
-                    {snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}
-                  </span>
-                : <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button data-nopending onClick={() => { setSnoozeErr(''); setSnoozeFor(t.key!) }}>已确认，暂不提醒</button></span>)}
+              {t.key && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button data-nopending title="这套房确认就是这样（比如房东自住），8 个月内不再出现这条提醒，到期后自动恢复检查" onClick={() => snooze(t)}>已确认，8 个月内不再提醒</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
             </div>
           )),
           ...tasks.filter((t) => taskLevel(t) === k).sort((a, b) => a.due_at.localeCompare(b.due_at)).map((t) => <TaskNote key={`t${t.id}`} t={t} onChanged={loadTasks} onErr={setTaskErr} />),
