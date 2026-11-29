@@ -349,3 +349,16 @@ nav a.on::before { content: ''; position: absolute; left: -12px; top: 10px; bott
 .lv-dot.red { background: #fff3f1; border-color: #f4b8b2; color: #bf372e; font-weight: 600; }
 .lv-dot.orange { background: #fff8ee; border-color: #f6d3a8; color: #ad5d08; }
 .note.red, .note.orange { border-left-color: var(--c); }
+
+/* ===== 表格里的操作按钮：统一成圆角小药丸，大小一致，间距固定 8px ===== */
+:is(.table-wrap, .ob-body, .money-wrap) td :is(button, select) { box-sizing: border-box; height: 30px; min-height: 30px; padding: 0 14px; font-size: 13px; font-weight: 500; line-height: 1; border-radius: 999px; white-space: nowrap; margin: 3px 8px 3px 0; vertical-align: middle; }
+:is(.table-wrap, .ob-body, .money-wrap) td button { border: 1px solid #cfe5d9; background: #fff; color: #2f5a49; transition: background .15s, border-color .15s, color .15s; }
+:is(.table-wrap, .ob-body, .money-wrap) td button:hover:not(:disabled) { background: #effcf5; border-color: var(--brand); color: var(--brand); }
+:is(.table-wrap, .ob-body, .money-wrap) td button:disabled { opacity: .5; cursor: not-allowed; }
+:is(.table-wrap, .ob-body, .money-wrap) td select { padding: 0 30px 0 14px; border: 1px solid #cfe5d9; background-color: #fff; color: #2f5a49; }
+/* 主要动作（派单、保存这类）：实心绿 */
+:is(.table-wrap, .ob-body, .money-wrap) td :is(button.primary, button:not([class])) { background: var(--brand); border-color: var(--brand); color: #fff; }
+:is(.table-wrap, .ob-body, .money-wrap) td :is(button.primary, button:not([class])):hover:not(:disabled) { background: #066b4a; border-color: #066b4a; color: #fff; }
+:is(.table-wrap, .ob-body, .money-wrap) td .btn-row { gap: 0; margin: 0; }
+:is(.table-wrap, .ob-body, .money-wrap) td .btn-row > :is(button, select):last-child { margin-right: 0; }
+:is(.table-wrap, .ob-body, .money-wrap) td > :is(button, select):last-child { margin-right: 0; }
