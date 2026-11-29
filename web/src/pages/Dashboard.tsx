@@ -66,8 +66,13 @@ export default function Dashboard() {
       }
       // 房源可订检查：用每天同步下来的 Hostaway 日历，看未来 30 天。停用类房源（名字带 不做/old/long/backup/备用 等）不检查
       try {
-        const { data: lastSnap } = await supabase.from('calendar_snapshots').select('snapshot_date').order('snapshot_date', { ascending: false }).limit(1)
-        const snap = lastSnap?.[0]?.snapshot_date as string | undefined
+        // 只用“已经同步完整”的那一天的日历：同步到一半时，当天的日历只有前面一部分房源，用它会把后面的房源全误报成没数据
+        const { data: okRun } = await supabase.from('sync_runs').select('kind').like('kind', 'hostaway_daily:%').eq('ok', true).order('kind', { ascending: false }).limit(1)
+        let snap = (okRun?.[0]?.kind as string | undefined)?.replace('hostaway_daily:', '')
+        if (!snap) {
+          const { data: lastSnap } = await supabase.from('calendar_snapshots').select('snapshot_date').order('snapshot_date', { ascending: false }).limit(1)
+          snap = lastSnap?.[0]?.snapshot_date as string | undefined
+        }
         if (snap) {
           const todaySyd = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' })
           const end = new Date(new Date(todaySyd).getTime() + 29 * 86400_000).toISOString().slice(0, 10)
