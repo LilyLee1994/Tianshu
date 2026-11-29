@@ -11,3 +11,6 @@ drop policy if exists ts_read on public.todo_snoozes;
 create policy ts_read on public.todo_snoozes for select to authenticated using (public.is_staff());
 drop policy if exists ts_write on public.todo_snoozes;
 create policy ts_write on public.todo_snoozes for all to authenticated using (public.is_staff()) with check (public.is_staff());
+
+grant select, insert, update, delete on public.todo_snoozes to authenticated;
+grant all on public.todo_snoozes to service_role;

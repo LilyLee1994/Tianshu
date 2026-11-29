@@ -61,3 +61,6 @@ begin
   return out;
 end $$;
 grant execute on function public.merge_properties(bigint, bigint) to authenticated;
+
+grant select, insert, update, delete on public.property_listings to authenticated;
+grant all on public.property_listings to service_role;
