@@ -64,7 +64,7 @@ export default function WorkerApp() {
               </div>
               {o.property?.address && <div className="muted small">{o.property.name}</div>}
               <div className="mcard-desc">{o.type} · {cleanDesc(o.description)}</div>
-              {o.host_note && <div className="small" style={{ background: '#fff8e6', borderRadius: 6, padding: '4px 8px', margin: '4px 0', whiteSpace: 'pre-wrap', wordBreak: 'break-word', textAlign: 'left' }}><b>房东备注：</b>{o.host_note}</div>}
+              {o.host_note && <div className="small" style={{ background: '#fff8e6', borderRadius: 6, padding: '4px 8px', margin: '4px 0', whiteSpace: 'pre-wrap', wordBreak: 'break-word', textAlign: 'left' }}><b>助理备注：</b>{o.host_note}</div>}
               {o.planned_date && <div className="muted small">{o.type === '清洁' ? '退房日' : '计划日'}：{o.planned_date.slice(5)}</div>}
             </button>
           ))}
@@ -251,9 +251,9 @@ function CleanTable({ items }: { items: Item[] }) {
   const exportXlsx = () => {
     setExportErr('')
     try {
-      const data = rows.map((o) => ({ 退房日: o.planned_date ?? '', 房源: o.property?.name ?? '', 地址: o.property?.address ?? '', 内容: cleanDesc(o.description) ?? '', 房东备注: o.host_note ?? '', 紧急: o.urgent && o.status !== '已完成' ? (o.urgent_label ?? '紧急') : '', 状态: o.status, 完成日: o.done_date ?? '' }))
+      const data = rows.map((o) => ({ 退房日: o.planned_date ?? '', 房源: o.property?.name ?? '', 地址: o.property?.address ?? '', 助理备注: o.host_note ?? '', 紧急: o.urgent && o.status !== '已完成' ? (o.urgent_label ?? '紧急') : '', 状态: o.status, 完成日: o.done_date ?? '' }))
       const ws = XLSX.utils.json_to_sheet(data)
-      ws['!cols'] = [{ wch: 12 }, { wch: 22 }, { wch: 34 }, { wch: 28 }, { wch: 36 }, { wch: 10 }, { wch: 10 }, { wch: 12 }]
+      ws['!cols'] = [{ wch: 12 }, { wch: 22 }, { wch: 34 }, { wch: 36 }, { wch: 10 }, { wch: 10 }, { wch: 12 }]
       const wb = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(wb, ws, '清洁任务')
       // 自己生成文件并触发下载（和别处的 CSV 导出同一种方式），不用库自带的 writeFile
@@ -278,13 +278,13 @@ function CleanTable({ items }: { items: Item[] }) {
       {exportErr && <div className="err-box">{exportErr}</div>}
       <div className="table-wrap">
         <table style={{ minWidth: 900 }}>
-          <thead><tr><th>退房日</th><th>房源</th><th>地址</th><th>内容</th><th>房东备注</th><th>状态</th><th>完成日</th></tr></thead>
+          <thead><tr><th>退房日</th><th>房源</th><th>地址</th><th>助理备注</th><th>状态</th><th>完成日</th></tr></thead>
           <tbody>
             {rows.map((o) => (
               <tr key={o.id}>
                 <td>{o.planned_date ?? '—'}</td>
                 <td><b>{o.property?.name}</b>{o.urgent && o.status !== '已完成' && <span className="chip amber">{o.urgent_label ?? '紧急'}</span>}</td>
-                <td>{o.property?.address ?? '—'}</td><td>{cleanDesc(o.description) || '—'}</td>
+                <td>{o.property?.address ?? '—'}</td>
                 <td style={{ whiteSpace: 'pre-wrap', minWidth: 160 }}>{o.host_note ?? '—'}</td>
                 <td><span className={chipOf(o.status)}>{o.status}</span></td><td>{o.done_date ?? '—'}</td>
               </tr>
@@ -293,7 +293,7 @@ function CleanTable({ items }: { items: Item[] }) {
         </table>
         {!rows.length && <p className="muted pad">这段时间没有清洁任务。</p>}
       </div>
-      <p className="muted small">地址和房东备注只在“已派单”阶段显示，做完后自动隐藏，导出的表格也一样。</p>
+      <p className="muted small">地址和助理备注只在“已派单”阶段显示，做完后自动隐藏，导出的表格也一样。</p>
     </div>
   )
 }

@@ -18,14 +18,14 @@ export default async function handler(req: Req, res: Res) {
     let access: Record<string, string | null> | null = null
     if (showAccess) {
       const { data: d } = await db.from('property_details').select('lock_location, lock_code, notes').eq('property_id', o.property_id).maybeSingle()
-      access = d ? { ...d, notes: me.role === 'cleaner' ? null : d.notes } : null   // 清洁公司不给房源备注，只给订单的房东备注
+      access = d ? { ...d, notes: me.role === 'cleaner' ? null : d.notes } : null   // 清洁公司不给房源备注，只给订单的助理备注
     }
-    // 清洁公司：派单后到完成前，能看到对应订单的房东备注（订单备注、客人留言含客人隐私，不显示），方便提前知道有没有特殊情况
+    // 清洁公司：派单后到完成前，能看到对应订单的助理备注（订单备注、客人留言含客人隐私，不显示），方便提前知道有没有特殊情况
     let notes: { label: string; text: string }[] = []
     if (me.role === 'cleaner' && o.status === '已派单' && o.reservation_id) {
       const { data: r } = await db.from('reservations').select('h:raw->>hostNote').eq('id', o.reservation_id).maybeSingle()
       const x = r as unknown as { h: string | null } | null
-      notes = ([['房东备注', x?.h]] as [string, string | null | undefined][]).filter(([, v]) => v && v.trim()).map(([label, v]) => ({ label, text: String(v).trim().slice(0, 500) }))
+      notes = ([['助理备注', x?.h]] as [string, string | null | undefined][]).filter(([, v]) => v && v.trim()).map(([label, v]) => ({ label, text: String(v).trim().slice(0, 500) }))
     }
     const why = o.status === '已完成' ? {} : await urgencyOf(db, [o as never])
     const p = o.property as unknown as { name: string; address: string | null } | null

@@ -12,7 +12,7 @@ export default async function handler(req: Req, res: Res) {
       .eq('assigned_to', me.id).order('created_at', { ascending: false }).limit(1000)
     if (error) return res.status(400).json({ error: error.message })
     const why = await urgencyOf(db, (data ?? []).filter((o) => !['已完成', '已取消'].includes(o.status)) as never)
-    // 清洁公司在“已派单”阶段，列表里也显示订单的房东备注（和详情页一致）
+    // 清洁公司在“已派单”阶段，列表里也显示订单的助理备注（和详情页一致）
     const rids = [...new Set((data ?? []).filter((o) => me.role === 'cleaner' && o.type === '清洁' && o.status === '已派单' && o.reservation_id).map((o) => Number(o.reservation_id)))]
     const hn = new Map<number, string>()
     if (rids.length) {
