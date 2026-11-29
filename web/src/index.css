@@ -314,8 +314,27 @@ nav a.on::before { content: ''; position: absolute; left: -12px; top: 10px; bott
 
 /* 加载动画：小球绕圆形轨道转；logo 中间的星忽明忽暗 */
 .loading-planet { display: block; }
-.loading-orbit-ball { transform-origin: 64px 64px; animation: loading-orbit 2s linear infinite; }
 .loading-star { animation: loading-twinkle 1.6s ease-in-out infinite; }
-@keyframes loading-orbit { to { transform: rotate(360deg); } }
 @keyframes loading-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
-@media (prefers-reduced-motion: reduce) { .loading-orbit-ball, .loading-star { animation-duration: 6s; } }
+@media (prefers-reduced-motion: reduce) { .loading-star { animation-duration: 6s; } }
+
+/* ===== 待办卡片：白底卡片 + 左侧紧急程度色条 + 小标签（取代旧的彩色便签） ===== */
+.note.red, .note.orange, .note.yellow, .note.blue { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--c); }
+.note.red { --c: #ee6a5f; --tint: #fdeceb; --tx: #bf372e; }
+.note.orange { --c: #f3a24c; --tint: #fff1e0; --tx: #ad5d08; }
+.note.yellow { --c: #e6c445; --tint: #fcf5d3; --tx: #86680a; }
+.note.blue { --c: #5aaee0; --tint: #e5f3fb; --tx: #1a6896; }
+.notes { gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.note { min-height: 0; padding: 14px 16px; gap: 10px; border-radius: 12px; box-shadow: 0 1px 3px rgba(11, 59, 46, .05); transition: box-shadow .15s, transform .15s, border-color .15s; }
+.note:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(11, 59, 46, .1); }
+.note-tag, .note.red .note-tag, .note.orange .note-tag, .note.yellow .note-tag, .note.blue .note-tag { align-self: flex-start; opacity: 1; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--tint); color: var(--tx); }
+.note-text { color: #24332d; line-height: 1.55; }
+.note.task:hover { transform: none; box-shadow: 0 1px 3px rgba(11, 59, 46, .05); }
+.task-actions select, .task-status { background-color: #f4faf7; border-color: var(--line); }
+.task-btn { border-color: #cfe5d9; color: #4f6d60; }
+.task-btn:hover { background: #effcf5; }
+
+/* 右上角的紧急程度图例：小圆点 + 数字 */
+.lv-dot, .lv-dot.red, .lv-dot.orange, .lv-dot.yellow, .lv-dot.blue { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 10px; background: #fff; border: 1px solid var(--line); color: #4a6358; }
+.lv-dot::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.lv-dot.red { --c: #ee6a5f; } .lv-dot.orange { --c: #f3a24c; } .lv-dot.yellow { --c: #e6c445; } .lv-dot.blue { --c: #5aaee0; }
