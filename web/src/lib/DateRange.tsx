@@ -51,7 +51,7 @@ export default function DateRange({ from, to, onChange }: { from: string; to: st
 
   return (
     <div className="dr" ref={box}>
-      <button type="button" className="dr-btn" onClick={show}><span>📅</span>{label}</button>
+      <button type="button" className="dr-btn" onClick={show}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#7fa593', flex: 'none' }}><rect x="3.5" y="5" width="17" height="15.5" rx="3.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>{label}</button>
       {open && (
         <div className="dr-pop">
           <div className="dr-presets">

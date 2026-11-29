@@ -23,11 +23,11 @@ setInterval(() => {
   const now = Date.now()
   for (const p of pends) {
     const age = now - p.t0
-    if (!p.b.isConnected || (age >= 600 && p.n <= 0) || age >= 60_000) { p.b.classList.remove('is-pending'); pends.delete(p) }
+    if (!p.b.isConnected || (age >= 600 && p.n <= 0) || age >= 60_000) { p.b.classList.remove('is-pending'); if (!p.b.className) p.b.removeAttribute('class'); pends.delete(p) }
   }
 }, 100)
 
 // 页面里自己写的“保存中… / 派发中…”这类文字状态的按钮，也自动套上同一个转圈样式
 const BUSY = /(中|ing)\s*(…|\.{2,3})\s*$/
-const mark = () => document.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.classList.toggle('is-busy', BUSY.test((b.textContent || '').trim())))
+const mark = () => document.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { const want = BUSY.test((b.textContent || '').trim()); if (want !== b.classList.contains('is-busy')) { b.classList.toggle('is-busy', want); if (!b.className) b.removeAttribute('class') } })
 new MutationObserver(mark).observe(document.documentElement, { childList: true, subtree: true, characterData: true })

@@ -417,3 +417,24 @@ th.sortable:hover::after { background-image: url("data:image/svg+xml,%3Csvg xmln
 th.sortable[data-sort=asc]::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' viewBox='0 0 8 12'%3E%3Cpath d='M4 0l4 5H0z' fill='%230a7a56'/%3E%3Cpath d='M4 12L0 7h8z' fill='%23c5d6cc'/%3E%3C/svg%3E"); }
 th.sortable[data-sort=desc]::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' viewBox='0 0 8 12'%3E%3Cpath d='M4 0l4 5H0z' fill='%23c5d6cc'/%3E%3Cpath d='M4 12L0 7h8z' fill='%230a7a56'/%3E%3C/svg%3E"); }
 th.sortable[data-sort] { color: var(--brand, #0a7a56); }
+
+/* 没写 class 的按钮（含 class="" 的），统一主按钮样式 */
+:where(button[class=""]) { min-height: 40px; padding: 0 18px; border: 0; border-radius: 8px; background: #0a7a56; color: #fff; font-size: 14px; }
+:where(button[class=""]):hover { background: #066b4a; }
+
+/* ===== 日期范围选择：统一成浅绿主题 ===== */
+.dr-btn { border-color: #cfe5d9; border-radius: 10px; color: #24332d; transition: border-color .15s, box-shadow .15s; }
+.dr-btn:hover { border-color: #a9d3bf; }
+.dr-pop { border-color: var(--line, #e1eee6); border-radius: 14px; padding: 14px; box-shadow: 0 12px 34px rgba(11,59,46,.18), 0 2px 6px rgba(11,59,46,.06); }
+.dr-presets { border-bottom-color: #eef5f0; }
+.dr-presets button { border-color: #cfe5d9; color: #2f5a49; border-radius: 999px; min-height: 30px; padding: 0 12px; }
+.dr-presets button:hover { background: #eaf6f0; border-color: var(--brand, #0a7a56); color: var(--brand, #0a7a56); }
+.dr-nav button { border-color: #cfe5d9; color: #2f5a49; }
+.dr-nav button:hover { background: #eaf6f0; }
+.dr-title { color: #0b3b2e; }
+.dr-wk { color: #86a395; }
+.dr-day { color: #24332d; }
+.dr-day:hover, .dr-day.mid { background: #eaf6f0; }
+.dr-day.edge { background: var(--brand, #0a7a56); color: #fff; border-radius: 10px; }
+.dr-day.today { text-decoration: none; color: var(--brand, #0a7a56); box-shadow: inset 0 0 0 1.5px #a9d3bf; border-radius: 10px; }
+.dr-day.edge.today { color: #fff; box-shadow: none; }
