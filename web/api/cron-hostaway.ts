@@ -14,7 +14,7 @@ const channelOf = (cid: number, name?: unknown) =>
   cid === 2018 ? 'Airbnb' : cid === 2005 ? 'Booking.com' : name ? String(name) : cid ? `渠道${cid}` : null
 
 type Phase = 'listings' | 'reservations' | 'cleaning' | 'reviews' | 'calendar' | 'done'
-interface State { phase: Phase; calOffset: number; resOffset?: number; revOffset?: number; lastFirst?: Record<string, number>; counts: Record<string, unknown>; failed: string[] }
+interface State { phase: Phase; calOffset: number; lookback?: number; resOffset?: number; revOffset?: number; lastFirst?: Record<string, number>; counts: Record<string, unknown>; failed: string[] }
 
 // 自动关联：Hostaway 房源（按 ID 已关联的跳过）→ 按名字对系统里还没关联的房源，对上就填 hostaway_id，
 // 并把之前没对上房源的订单、评价补上房源。不会新建房源，避免名字不一致时多出重复的房源。
@@ -109,7 +109,18 @@ export default async function handler(req: Req, res: Res) {
     }
 
     if (st.phase === 'reservations') {
-      const finished = await pull(`/reservations?departureStartDate=${addDays(today, -90)}`, 'resOffset', async (resv) => {
+      // 平时只拉“最近 14 天以来 + 未来所有”的订单（未来订单经常新订、取消、改期，必须天天更新；过去的订单变化很少）。
+      // 每周一、第一次同步、或者隔了好几天没同步完时，回溯更远（最多 90 天），补上过去订单的变动。库里已有的订单不会被删。
+      if (st.lookback === undefined) {
+        const { data: lastOk } = await db.from('sync_runs').select('kind').like('kind', 'hostaway_daily:%').eq('ok', true).order('kind', { ascending: false }).limit(1)
+        const last = (lastOk?.[0]?.kind as string | undefined)?.replace('hostaway_daily:', '')
+        const gap = last ? Math.round((new Date(today).getTime() - new Date(last).getTime()) / 86400_000) : 999
+        st.lookback = new Date(today).getUTCDay() === 1 || !last ? 90 : Math.min(90, Math.max(14, gap + 3))
+        st.resOffset = 0; st.lastFirst = {}   // 查询范围变了，之前记的翻页位置作废，从头开始
+        await save()
+      }
+      st.counts.reservationsLookbackDays = st.lookback
+      const finished = await pull(`/reservations?departureStartDate=${addDays(today, -st.lookback)}`, 'resOffset', async (resv) => {
         const rows = resv.map((r) => ({
           id: Number(r.id), property_id: byHost.get(Number(r.listingMapId)) ?? null, listing_id: num(r.listingMapId),
           channel_name: channelOf(Number(r.channelId), r.channelName), status: r.status ?? null,
