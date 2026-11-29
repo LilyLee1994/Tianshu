@@ -8,7 +8,6 @@ import Placeholder from './pages/Placeholder'
 import Accounts from './pages/Accounts'
 import Orders from './pages/Orders'
 import Fees from './pages/Fees'
-import Contracts from './pages/Contracts'
 import Dashboard from './pages/Dashboard'
 import Reviews from './pages/Reviews'
 import Statements from './pages/Statements'
@@ -24,7 +23,7 @@ import Onboarding from './pages/Onboarding'
 import Repairs from './pages/Repairs'
 
 const PAGES: Record<string, React.ReactElement> = {
-  '/': <Dashboard />, '/properties': <Properties />, '/orders': <Orders />, '/fees': <Fees />, '/contracts': <Contracts />, '/accounts': <Accounts />, '/data': <DataCheck />, '/reviews': <Reviews />, '/claims': <Claims />, '/alerts': <Alerts />, '/shifts': <Shifts />, '/import': <ImportAccounts />, '/vault': <Vault />, '/statements': <Statements />, '/company': <Funds />, '/onboarding': <Onboarding />, '/repairs': <Repairs />,
+  '/': <Dashboard />, '/properties': <Properties />, '/orders': <Orders />, '/fees': <Fees />, '/accounts': <Accounts />, '/data': <DataCheck />, '/reviews': <Reviews />, '/claims': <Claims />, '/alerts': <Alerts />, '/shifts': <Shifts />, '/import': <ImportAccounts />, '/vault': <Vault />, '/statements': <Statements />, '/company': <Funds />, '/onboarding': <Onboarding />, '/repairs': <Repairs />,
 }
 
 function Gate() {

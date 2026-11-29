@@ -289,12 +289,13 @@ function Detail({ row: r, canEdit, isAdmin, onEdit, onChanged }: { row: Row; can
     })
   }, [r.id])
   const ratingText = (ch: string, five: boolean) => rt[ch] ? `评分 ${five ? (rt[ch].avg / 2).toFixed(2) + ' 星' : rt[ch].avg.toFixed(2) + ' 分'}（${rt[ch].n} 条评价）` : '暂无评价'
+  const onb = useAuth().profile?.role === 'onboarding'   // 上线专员：只要编辑，不要其他按钮
   const d = r.property_details, c = r.property_contracts, st = statusOf(c, r.legacy)
   return (
     <section className="card">
       <div className="title-row">
         <h2>{r.name} <span className={statusClass(st)}>{st}</span> <span className={d?.self_operated ? 'chip amber' : 'chip'}>{d?.self_operated ? '自营' : '房东托管'}</span></h2>
-        <span className="btn-row" style={{ margin: 0 }}><button className="ghost" onClick={() => nav(`/reviews?property=${r.id}`)}>差评</button><button className="ghost" onClick={() => nav(`/claims?property=${r.id}`)}>索赔</button>{canEdit && <button className="ghost" onClick={() => { setFundMsg(''); setAddFund(true) }}>新增款项</button>}{canEdit && <button className="ghost" onClick={onEdit}>编辑</button>}{isAdmin && <ProfitButton propertyId={r.id} name={r.name} />}{isAdmin && <button className="ghost" onClick={() => setHist(true)}>修改记录</button>}</span>
+        <span className="btn-row" style={{ margin: 0 }}>{!onb && <><button className="ghost" onClick={() => nav(`/reviews?property=${r.id}`)}>差评</button><button className="ghost" onClick={() => nav(`/claims?property=${r.id}`)}>索赔</button></>}{canEdit && !onb && <button className="ghost" onClick={() => { setFundMsg(''); setAddFund(true) }}>新增款项</button>}{canEdit && <button className="ghost" onClick={onEdit}>编辑</button>}{isAdmin && <ProfitButton propertyId={r.id} name={r.name} />}{isAdmin && <button className="ghost" onClick={() => setHist(true)}>修改记录</button>}</span>
       </div>
       <dl>
         <dt>地址</dt><dd>{dash(r.address)}</dd>
@@ -311,7 +312,7 @@ function Detail({ row: r, canEdit, isAdmin, onEdit, onChanged }: { row: Row; can
         <dt>STRA 编号</dt><dd>{d?.stra_number ? <>{d.stra_number}<Copy text={d.stra_number} /></> : '—'}</dd>
         <dt>Guidebook</dt><dd>{d?.guidebook_url ? <a href={d.guidebook_url} target="_blank" rel="noreferrer">打开</a> : '—'}</dd>
         <dt>注意事项</dt><dd>{dash(d?.notes)}</dd>
-        {!r.legacy && <>
+        {<>
           <dt>水电燃气网络</dt>
           <dd>水 {dash(c?.water)} · 电 {dash(c?.power)} · 燃气 {dash(c?.gas)} · 网络 {dash(c?.internet)}</dd>
           <dt>合同</dt><dd>到期 {dash(c?.end_date)} · 代缴费用是否扣回 {dash(c?.recharge_back)}</dd>
@@ -362,7 +363,7 @@ function EditForm({ row, isAdmin, assistants, onCancel, onSaved }: { row: Row; i
         ...(dt.self_operated !== (d?.self_operated ?? false) ? { self_operated: dt.self_operated } : {}),
       }).eq('property_id', row.id).select('property_id'),
     ]
-    if (!row.legacy) jobs.push(supabase.from('property_contracts').update({ ...ct, end_date: ct.end_date || null }).eq('property_id', row.id).select('property_id'))
+    jobs.push(supabase.from('property_contracts').update({ ...ct, end_date: ct.end_date || null }).eq('property_id', row.id).select('property_id'))
     if (isAdmin) jobs.push(supabase.from('properties').update({
       name: p.name.trim(), address: txt(p.address), region: txt(p.region), assistant_id: p.assistant_id || null, airbnb_url: txt(p.airbnb_url), booking_url: txt(p.booking_url), hostaway_id: num(p.hostaway_id), cleaning_by: p.cleaning_by, commission_rate: Math.min(100, Math.max(0, Number(p.commission) || 15)) / 100,
     }).eq('id', row.id).select('id'))
@@ -417,7 +418,7 @@ function EditForm({ row, isAdmin, assistants, onCancel, onSaved }: { row: Row; i
         {f('Guidebook 链接', dt.guidebook_url, (v) => setDt({ ...dt, guidebook_url: v }))}
         {f('注意事项', dt.notes, (v) => setDt({ ...dt, notes: v }), true)}
       </div>
-      {!row.legacy && <><h3>合同与水电燃气</h3>
+      {<><h3>合同与水电燃气</h3>
       <div className="form-grid">
         {sel('水', ct.water, PAY, (v) => setCt({ ...ct, water: v }))}
         {sel('电', ct.power, PAY, (v) => setCt({ ...ct, power: v }))}
