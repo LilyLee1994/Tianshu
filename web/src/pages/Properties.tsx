@@ -40,7 +40,7 @@ export function statusOf(c: Contract | null, legacy = false) {
   if (!full) return '待登记合同'
   return c.base_status === '筹备中' ? '可上线' : '运营中'
 }
-const statusClass = (s: string) => (s === '待登记合同' ? 'chip amber' : s === '可上线' ? 'chip blue' : s === '已停止' ? 'chip' : 'chip green')
+const statusClass = (s: string) => (s === '待登记合同' ? 'chip amber' : s === '可上线' ? 'chip blue' : s === '已停止' ? 'chip gray' : 'chip green')
 
 export default function Properties() {
   const { profile } = useAuth()
@@ -150,7 +150,7 @@ export default function Properties() {
           <div className="side-list">
             {list.map((r) => (
               <button key={r.id} className={cur?.id === r.id ? 'item on' : 'item'} onClick={() => { setSel(r.id); setEditing(false); setMsg('') }}>
-                <span>{r.name}</span><span className={statusClass(statusOf(r.property_contracts, r.legacy))}>{statusOf(r.property_contracts, r.legacy)}</span>
+                <span style={statusOf(r.property_contracts, r.legacy) === '已停止' ? { color: '#8a9a92' } : undefined}>{r.name}</span><span className={statusClass(statusOf(r.property_contracts, r.legacy))}>{statusOf(r.property_contracts, r.legacy)}</span>
               </button>
             ))}
             {!list.length && <p className="muted pad">{isAssistant ? '你还没有被分配房源。' : '还没有房源，点右上角“新增房源”。'}</p>}
