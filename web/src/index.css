@@ -302,7 +302,7 @@ nav a.on::before { content: ''; position: absolute; left: -12px; top: 10px; bott
 .c-star { opacity: 0; animation: c-in .6s ease-out forwards; }
 @keyframes c-draw { to { stroke-dashoffset: 0; } }
 @keyframes c-in { to { opacity: 1; } }
-.login-form { position: relative; width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 16px; padding: 36px 36px 30px; border-radius: 22px; background: rgba(255, 255, 255, .78); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, .9); box-shadow: 0 24px 70px rgba(10, 122, 86, .16), 0 2px 8px rgba(11, 59, 46, .06); }
+.login-form { position: relative; width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 16px; padding: 36px 36px 30px; border-radius: 22px; background: rgba(255, 255, 255, .94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, .9); box-shadow: 0 24px 70px rgba(10, 122, 86, .16), 0 2px 8px rgba(11, 59, 46, .06); }
 .login-form p { margin: 0; text-align: center; }
 .login-brand { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 8px; }
 .login-brand b { display: block; margin-top: 8px; font-size: 24px; letter-spacing: .34em; padding-left: .34em; font-weight: 700; color: var(--ink); }
@@ -311,3 +311,8 @@ nav a.on::before { content: ''; position: absolute; left: -12px; top: 10px; bott
 @media (prefers-reduced-motion: reduce) { .c-line { animation: none; stroke-dashoffset: 0; } .c-star { animation: none; opacity: 1; } }
 
 .loading-orbit b { background: none; border-radius: 0; box-shadow: none; animation: none; width: 46px; height: 46px; }
+
+/* 加载动画：行星绕星轨；中间的星轻轻呼吸 */
+.loading-planet { display: block; }
+.loading-star { animation: loading-breathe 2.4s ease-in-out infinite; }
+@keyframes loading-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
