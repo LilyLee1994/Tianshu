@@ -32,9 +32,7 @@ export default function Dashboard() {
   const syncNow = () => startSync(loadRun)
   const [todos, setTodos] = useState<Todo[]>([])
   // 管理员等非助理角色：待办卡片上标出负责这套房的助理（按房源名匹配，取最长匹配）
-  const [snoozes, setSnoozes] = useState<{ key: string; until: string; note: string | null }[]>([])
   const [snoozeErr, setSnoozeErr] = useState('')
-  const [reloadTick, setReloadTick] = useState(0)
   const [leaving, setLeaving] = useState<Set<string>>(new Set())
   // 卡片被移走后，剩下的卡片平滑滑到新位置（FLIP）
   const pos = useRef(new Map<string, DOMRect>())
@@ -66,10 +64,8 @@ export default function Dashboard() {
     }
     // 本地直接移除，不重新加载整个首页
     setTodos((cur) => cur.filter((x) => x.key !== key))
-    setSnoozes((cur) => [...cur.filter((x) => x.key !== key), { key, until, note: t.text.slice(0, 120) }])
     setLeaving((x) => { const n = new Set(x); n.delete(key); return n })
   }
-  const unsnooze = async (key: string) => { await supabase.from('todo_snoozes').delete().eq('key', key); setReloadTick((n) => n + 1) }
   const [owners, setOwners] = useState<{ name: string; who: string }[]>([])
   useEffect(() => {
     if (!profile || profile.role === 'assistant') return
@@ -250,12 +246,11 @@ export default function Dashboard() {
       const snRes = await supabase.from('todo_snoozes').select('key, until, note')
       const todayS = new Date().toISOString().slice(0, 10)
       const snRows = (snRes.error ? [] : (snRes.data ?? [])) as { key: string; until: string; note: string | null }[]
-      setSnoozes(snRows.filter((x) => x.until >= todayS))
       const hidden = new Set(snRows.filter((x) => x.until >= todayS).map((x) => x.key))
       for (let i = t.length - 1; i >= 0; i--) if (t[i].key && hidden.has(t[i].key!)) t.splice(i, 1)
       setTodos(profile?.role === 'finance' ? t.filter((x) => x.tag === '特殊折扣待平账') : profile?.role === 'onboarding' ? t.filter((x) => ['上线流程', '可上线', '合同', '到期', '排班'].includes(x.tag)) : t); setStats({ pending, doing, incomplete }); setLoading(false)
     })
-  }, [reloadTick])
+  }, [])
 
   if (loading) return <Loading />
   return (
@@ -298,17 +293,6 @@ export default function Dashboard() {
         )}
         {!todos.length && !tasks.length && <p className="muted">暂时没有要处理的。</p>}
       </div>
-      {profile?.role === 'admin' && snoozes.length > 0 && (
-        <details style={{ marginTop: 14 }}>
-          <summary>已暂不提醒的待办（{snoozes.length}）</summary>
-          <div className="table-wrap" style={{ border: 0, marginTop: 8 }}>
-            <table style={{ minWidth: 0, width: '100%' }}>
-              <thead><tr><th>内容</th><th>不提醒到</th><th>操作</th></tr></thead>
-              <tbody>{snoozes.map((x) => <tr key={x.key}><td>{x.note ?? x.key}</td><td>{x.until === '9999-12-31' ? '一直' : x.until}</td><td><button className="ghost" data-nopending onClick={() => unsnooze(x.key)}>恢复提醒</button></td></tr>)}</tbody>
-            </table>
-          </div>
-        </details>
-      )}
     </div>
   )
 }
