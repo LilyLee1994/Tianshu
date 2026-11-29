@@ -338,3 +338,14 @@ nav a.on::before { content: ''; position: absolute; left: -12px; top: 10px; bott
 .lv-dot, .lv-dot.red, .lv-dot.orange, .lv-dot.yellow, .lv-dot.blue { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 10px; background: #fff; border: 1px solid var(--line); color: #4a6358; }
 .lv-dot::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
 .lv-dot.red { --c: #ee6a5f; } .lv-dot.orange { --c: #f3a24c; } .lv-dot.yellow { --c: #e6c445; } .lv-dot.blue { --c: #5aaee0; }
+
+/* 紧急程度更醒目：红、橙整卡带底色、实心标签；黄、蓝保持清爽 */
+.note.red { background: #fff3f1; border-color: #f4b8b2; border-left-width: 6px; box-shadow: 0 2px 10px rgba(238, 106, 95, .18); }
+.note.orange { background: #fff8ee; border-color: #f6d3a8; border-left-width: 6px; box-shadow: 0 2px 8px rgba(243, 162, 76, .14); }
+.note.red .note-tag { background: #e5483c; color: #fff; }
+.note.orange .note-tag { background: #ee8a26; color: #fff; }
+.note.red .note-text { color: #5a1f1a; font-weight: 500; }
+.note.red:hover { box-shadow: 0 6px 18px rgba(238, 106, 95, .28); }
+.lv-dot.red { background: #fff3f1; border-color: #f4b8b2; color: #bf372e; font-weight: 600; }
+.lv-dot.orange { background: #fff8ee; border-color: #f6d3a8; color: #ad5d08; }
+.note.red, .note.orange { border-left-color: var(--c); }
