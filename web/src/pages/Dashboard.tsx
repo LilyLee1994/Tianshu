@@ -53,12 +53,21 @@ export default function Dashboard() {
   }, [todos])
   const snooze = async (t: Todo) => {
     if (!t.key) return
+    const key = t.key
     const d = new Date(Date.now() + 15 * 86400_000)
     const until = d.toISOString().slice(0, 10)
-    const { error } = await supabase.from('todo_snoozes').upsert({ key: t.key, until, note: t.text.slice(0, 120) }, { onConflict: 'key' })
-    if (error) { setSnoozeErr(/schema cache|does not exist/i.test(error.message) ? `表还没生效：${error.message}（跑过迁移后在 SQL Editor 再执行 notify pgrst, 'reload schema'; 刷新接口缓存）` : `保存失败：${error.message}`); return }
-    setSnoozeErr(''); setLeaving((x) => new Set(x).add(t.key!))
-    setTimeout(() => { setReloadTick((n) => n + 1); setLeaving(new Set()) }, 320)
+    setSnoozeErr(''); setLeaving((x) => new Set(x).add(key))           // 先淡出，不等网络
+    const save = supabase.from('todo_snoozes').upsert({ key, until, note: t.text.slice(0, 120) }, { onConflict: 'key' })
+    const [{ error }] = await Promise.all([save, new Promise((r) => setTimeout(r, 300))])
+    if (error) {
+      setLeaving((x) => { const n = new Set(x); n.delete(key); return n })
+      setSnoozeErr(/schema cache|does not exist/i.test(error.message) ? `表还没生效：${error.message}（跑过迁移后在 SQL Editor 再执行 notify pgrst, 'reload schema'; 刷新接口缓存）` : `保存失败：${error.message}`)
+      return
+    }
+    // 本地直接移除，不重新加载整个首页
+    setTodos((cur) => cur.filter((x) => x.key !== key))
+    setSnoozes((cur) => [...cur.filter((x) => x.key !== key), { key, until, note: t.text.slice(0, 120) }])
+    setLeaving((x) => { const n = new Set(x); n.delete(key); return n })
   }
   const unsnooze = async (key: string) => { await supabase.from('todo_snoozes').delete().eq('key', key); setReloadTick((n) => n + 1) }
   const [owners, setOwners] = useState<{ name: string; who: string }[]>([])
