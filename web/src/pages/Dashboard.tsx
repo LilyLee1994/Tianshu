@@ -37,7 +37,7 @@ export default function Dashboard() {
   const [reloadTick, setReloadTick] = useState(0)
   const snooze = async (t: Todo) => {
     if (!t.key) return
-    const d = new Date(); d.setMonth(d.getMonth() + 8)
+    const d = new Date(Date.now() + 15 * 86400_000)
     const until = d.toISOString().slice(0, 10)
     const { error } = await supabase.from('todo_snoozes').upsert({ key: t.key, until, note: t.text.slice(0, 120) }, { onConflict: 'key' })
     if (error) { setSnoozeErr(/todo_snoozes/.test(error.message) ? '还没有执行迁移 080（建 todo_snoozes 表）。' : error.message); return }
@@ -259,7 +259,7 @@ export default function Dashboard() {
               <span className="note-tag">{t.tag}</span>
               <span className="note-text">{t.text}</span>
               {whoOf(t.text) && <span className="note-who">负责助理：{whoOf(t.text)}</span>}
-              {t.key && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button data-nopending title="这套房确认就是这样（比如房东自住），8 个月内不再出现这条提醒，到期后自动恢复检查" onClick={() => snooze(t)}>已确认，8 个月内不再提醒</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
+              {t.key && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button data-nopending title="这套房确认就是这样（比如房东自住），15 天内不再出现这条提醒，到期后自动恢复检查" onClick={() => snooze(t)}>已确认，15 天内不再提醒</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
             </div>
           )),
           ...tasks.filter((t) => taskLevel(t) === k).sort((a, b) => a.due_at.localeCompare(b.due_at)).map((t) => <TaskNote key={`t${t.id}`} t={t} onChanged={loadTasks} onErr={setTaskErr} />),
