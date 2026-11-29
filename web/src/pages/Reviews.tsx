@@ -103,7 +103,7 @@ export default function Reviews() {
                 <td>{r.reviewed_at.slice(0, 10)}</td><td style={{ maxWidth: 360 }}>{r.text ? r.text.slice(0, 160) : <span className="muted">没有文字评价</span>}</td>
                 {(() => { const a = acts.get(r.id); const st = a?.status ?? '待处理'
                   return <>
-                    <td><span className={st === '待处理' ? 'chip amber' : 'chip green'} style={{ marginLeft: 0 }}>{st}</span>{st === '赔偿客人' && <div className="muted small" style={{ marginTop: 4 }}>{money(a?.comp_amount)} {a?.payer}出 · {a?.result ?? ''}</div>}</td>
+                    <td><span className={st === '待处理' ? 'chip amber' : 'chip green'} style={{ marginLeft: 0 }}>{st}</span>{st === '赔偿客人' && <div className="muted small" style={{ marginTop: 6, lineHeight: 1.6, whiteSpace: 'nowrap' }}><div>赔偿 {money(a?.comp_amount)}</div><div>{a?.payer}出</div>{a?.result && <div>{a.result}</div>}</div>}</td>
                     <td><button className="ghost" onClick={() => setHandling(r)}>处理</button></td>
                   </> })()}
               </tr>
