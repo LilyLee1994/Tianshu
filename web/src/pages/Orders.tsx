@@ -26,7 +26,7 @@ export const flowOf = (type: OType, exec: string | null) => {
   if (type === '除草' || type === '除虫') return ['待派单', '已派单', '待确认费用', '已完成']
   return ['待派单', '已派单', '已接单', '待确认费用', '已完成']
 }
-const FILTERS = ['全部', '清洁', '除草', '除虫']                       // 工单页（维修单在“维修”页）
+const FILTERS = ['全部', '待派单', '已派单', '已完成']                   // 清洁单页（维修单在“维修”页）
 const REPAIR_FILTERS = ['全部', '待派单', '进行中', '待确认费用', '已完成']   // 维修页
 
 export default function Orders({ scope = 'other' }: { scope?: 'repair' | 'other' }) {
@@ -102,7 +102,7 @@ export default function Orders({ scope = 'other' }: { scope?: 'repair' | 'other'
   const pendingClean = rows.filter((r) => r.type === '清洁' && r.status === '待派单' && mineAid(r.property?.assistant_id))
 
   const inScope = (r: Order) => (r.type === '维修') === isRepair
-  const matchFilter = (r: Order) => filter === '全部' || (isRepair ? (filter === '进行中' ? ['已派单', '已接单'].includes(r.status) : r.status === filter) : r.type === filter)
+  const matchFilter = (r: Order) => filter === '全部' || (isRepair ? (filter === '进行中' ? ['已派单', '已接单'].includes(r.status) : r.status === filter) : r.status === filter)
   const list = rows.filter((r) => inScope(r) && mineAid(r.property?.assistant_id) && (matchFilter(r) || r.id === focusId))
   // 旧链接 /orders?id=（维修单）和 /repairs?id=（其他工单）互相跳到对的页面
   useEffect(() => {
@@ -119,7 +119,7 @@ export default function Orders({ scope = 'other' }: { scope?: 'repair' | 'other'
 
   return (
     <div>
-      <div className="title-row">{isRepair ? <h2 style={{ margin: 0 }}>维修单</h2> : <h1>工单</h1>}<span className="btn-row" style={{ margin: 0 }}>{!isRepair && profile?.role === 'admin' && <button className="ghost" disabled={genBusy} onClick={generateClean}>{genBusy ? '生成中…' : '生成明天的清洁单'}</button>}{!isRepair && <button className="ghost" disabled={!pendingClean.length} onClick={() => setDispatching(true)}>一键派发清洁单（{pendingClean.length}）</button>}<button className="primary small-btn" onClick={() => setAdding(true)}>{isRepair ? '＋ 新建维修单' : '＋ 新建工单'}</button></span></div>
+      <div className="title-row">{isRepair ? <h2 style={{ margin: 0 }}>维修单</h2> : <h1>清洁单</h1>}<span className="btn-row" style={{ margin: 0 }}>{!isRepair && profile?.role === 'admin' && <button className="ghost" disabled={genBusy} onClick={generateClean}>{genBusy ? '生成中…' : '生成明天的清洁单'}</button>}{!isRepair && <button className="ghost" disabled={!pendingClean.length} onClick={() => setDispatching(true)}>一键派发清洁单（{pendingClean.length}）</button>}<button className="primary small-btn" onClick={() => setAdding(true)}>{isRepair ? '＋ 新建维修单' : '＋ 新建清洁单'}</button></span></div>
       <div className="pills">{(isRepair ? REPAIR_FILTERS : FILTERS).map((f) => <button key={f} className={f === filter ? 'pill on' : 'pill'} onClick={() => setFilter(f)}>{f}</button>)}</div>
       {msg && <div className="ok">{msg}</div>}
       {err && <div className="err-box">{err}</div>}
@@ -130,10 +130,10 @@ export default function Orders({ scope = 'other' }: { scope?: 'repair' | 'other'
             {list.map((o) => <OrderRow key={o.id} o={o} workers={workers} notes={o.reservation_id ? notes[Number(o.reservation_id)] : undefined} onUpdate={update} onRemove={remove} focus={o.id === focusId} hideType={isRepair} />)}
           </tbody>
         </table>
-        {!list.length && <p className="muted pad">{isRepair ? '没有符合条件的维修单。' : '还没有工单。'}</p>}
+        {!list.length && <p className="muted pad">{isRepair ? '没有符合条件的维修单。' : '还没有清洁单。'}</p>}
       </div>
       {dispatching && <DispatchCleaning orders={pendingClean} cleaners={workers.filter((w) => w.role === 'cleaner')} onClose={() => setDispatching(false)} onDone={(m) => { setDispatching(false); setMsg(m); load() }} />}
-      {adding && <AddOrder isRepair={isRepair} props={props.filter((x) => mineAid(x.assistant_id))} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); setMsg(isRepair ? '已新建维修单。' : '已新建工单。'); load() }} />}
+      {adding && <AddOrder isRepair={isRepair} props={props.filter((x) => mineAid(x.assistant_id))} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); setMsg(isRepair ? '已新建维修单。' : '已新建清洁单。'); load() }} />}
     </div>
   )
 }
@@ -223,9 +223,8 @@ function AddOrder({ props, isRepair, onClose, onSaved }: { props: Prop[]; isRepa
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>{isRepair ? '新建维修单' : '新建工单'}</h2>
+        <h2>{isRepair ? '新建维修单' : '新建清洁单'}</h2>
         <label>房源<select value={f.property_id} onChange={(e) => setF({ ...f, property_id: e.target.value })}><option value="">请选择</option>{props.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        {!isRepair && <label>类型<select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as OType })}><option>清洁</option><option>除草</option><option>除虫</option></select></label>}
         {(f.type === '除草' || f.type === '除虫') && <label>谁来做<select value={f.executor} onChange={(e) => setF({ ...f, executor: e.target.value })}><option>公司派人</option><option>房东自己</option></select></label>}
         <label>内容<textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
         <label>计划日期（选填）<input type="date" value={f.planned_date} onChange={(e) => setF({ ...f, planned_date: e.target.value })} /></label>
