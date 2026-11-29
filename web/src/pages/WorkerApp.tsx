@@ -6,6 +6,7 @@ import { uploadPhotos } from '../lib/photos'
 import { chipOf, cleanDesc } from '../lib/ui'
 import { supabase } from '../lib/supabase'
 import DateRange from '../lib/DateRange'
+import * as XLSX from 'xlsx'
 
 interface Item { id: number; urgent_label?: string | null; host_note?: string | null; done_date?: string | null; type: string; description: string | null; status: string; urgent: boolean; planned_date: string | null; property: { name: string; address?: string | null } | null }
 interface Detail {
@@ -246,14 +247,22 @@ function CleanTable({ items }: { items: Item[] }) {
     .filter((o) => o.type === '清洁' && o.status !== '已取消' && (o.planned_date ?? '') >= from && (o.planned_date ?? '') <= to && (st === '全部' || o.status === st))
     .sort((a, b) => (a.planned_date ?? '').localeCompare(b.planned_date ?? '') || (a.property?.name ?? '').localeCompare(b.property?.name ?? ''))
   const setMonth = (k: number) => { setFrom(ymd(new Date(now.getFullYear(), now.getMonth() + k, 1))); setTo(ymd(new Date(now.getFullYear(), now.getMonth() + k + 1, 0))) }
-  const exportXlsx = async () => {
-    const XLSX = await import('xlsx')
-    const data = rows.map((o) => ({ 退房日: o.planned_date ?? '', 房源: o.property?.name ?? '', 地址: o.property?.address ?? '', 内容: cleanDesc(o.description) ?? '', 房东备注: o.host_note ?? '', 紧急: o.urgent && o.status !== '已完成' ? (o.urgent_label ?? '紧急') : '', 状态: o.status, 完成日: o.done_date ?? '' }))
-    const ws = XLSX.utils.json_to_sheet(data)
-    ws['!cols'] = [{ wch: 12 }, { wch: 22 }, { wch: 34 }, { wch: 28 }, { wch: 36 }, { wch: 10 }, { wch: 10 }, { wch: 12 }]
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, '清洁任务')
-    XLSX.writeFile(wb, `清洁任务_${from}至${to}.xlsx`)
+  const [exportErr, setExportErr] = useState('')
+  const exportXlsx = () => {
+    setExportErr('')
+    try {
+      const data = rows.map((o) => ({ 退房日: o.planned_date ?? '', 房源: o.property?.name ?? '', 地址: o.property?.address ?? '', 内容: cleanDesc(o.description) ?? '', 房东备注: o.host_note ?? '', 紧急: o.urgent && o.status !== '已完成' ? (o.urgent_label ?? '紧急') : '', 状态: o.status, 完成日: o.done_date ?? '' }))
+      const ws = XLSX.utils.json_to_sheet(data)
+      ws['!cols'] = [{ wch: 12 }, { wch: 22 }, { wch: 34 }, { wch: 28 }, { wch: 36 }, { wch: 10 }, { wch: 10 }, { wch: 12 }]
+      const wb = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(wb, ws, '清洁任务')
+      // 自己生成文件并触发下载（和别处的 CSV 导出同一种方式），不用库自带的 writeFile
+      const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+      a.download = `清洁任务_${from}至${to}.xlsx`
+      document.body.appendChild(a); a.click(); a.remove()
+    } catch (e) { setExportErr(`导出失败：${e instanceof Error ? e.message : String(e)}`) }
   }
   return (
     <div>
@@ -265,6 +274,8 @@ function CleanTable({ items }: { items: Item[] }) {
         <select value={st} onChange={(e) => setSt(e.target.value)} style={{ minHeight: 36 }}><option>全部</option><option>已派单</option><option>已完成</option></select>
         <button className="primary small-btn" disabled={!rows.length} onClick={exportXlsx}>导出 Excel（{rows.length} 条）</button>
       </div>
+      {!rows.length && <p className="muted small">当前筛选下没有任务，所以导出按钮是灰的。请改一下上面的退房日范围或状态。</p>}
+      {exportErr && <div className="err-box">{exportErr}</div>}
       <div className="table-wrap">
         <table style={{ minWidth: 900 }}>
           <thead><tr><th>退房日</th><th>房源</th><th>地址</th><th>内容</th><th>房东备注</th><th>状态</th><th>完成日</th></tr></thead>
