@@ -6,7 +6,7 @@ import { uploadPhotos } from '../lib/photos'
 import { chipOf, cleanDesc } from '../lib/ui'
 import { supabase } from '../lib/supabase'
 
-interface Item { id: number; urgent_label?: string | null; type: string; description: string | null; status: string; urgent: boolean; planned_date: string | null; property: { name: string; address?: string | null } | null }
+interface Item { id: number; urgent_label?: string | null; host_note?: string | null; type: string; description: string | null; status: string; urgent: boolean; planned_date: string | null; property: { name: string; address?: string | null } | null }
 interface Detail {
   order: { id: number; type: string; description: string | null; status: string; urgent: boolean; planned_date: string | null; damage_report: string | null; urgent_text?: string | null }
   notes?: { label: string; text: string }[]
@@ -61,6 +61,7 @@ export default function WorkerApp() {
               </div>
               {o.property?.address && <div className="muted small">{o.property.name}</div>}
               <div className="mcard-desc">{o.type} · {cleanDesc(o.description)}</div>
+              {o.host_note && <div className="small" style={{ background: '#fff8e6', borderRadius: 6, padding: '4px 8px', margin: '4px 0', whiteSpace: 'pre-wrap', wordBreak: 'break-word', textAlign: 'left' }}><b>房东备注：</b>{o.host_note}</div>}
               {o.planned_date && <div className="muted small">{o.type === '清洁' ? '退房日' : '计划日'}：{o.planned_date.slice(5)}</div>}
             </button>
           ))}
