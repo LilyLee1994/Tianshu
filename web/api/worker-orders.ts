@@ -9,7 +9,7 @@ export default async function handler(req: Req, res: Res) {
     if (!me) return
     const { data, error } = await db.from('work_orders')
       .select('id, property_id, reservation_id, type, description, status, urgent, planned_date, done_date, created_at, property:properties(name, address)')
-      .eq('assigned_to', me.id).order('created_at', { ascending: false }).limit(100)
+      .eq('assigned_to', me.id).order('created_at', { ascending: false }).limit(1000)
     if (error) return res.status(400).json({ error: error.message })
     const why = await urgencyOf(db, (data ?? []).filter((o) => !['已完成', '已取消'].includes(o.status)) as never)
     // 清洁公司在“已派单”阶段，列表里也显示订单的房东备注（和详情页一致）

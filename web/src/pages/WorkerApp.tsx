@@ -5,8 +5,9 @@ import { callApi } from '../lib/api'
 import { uploadPhotos } from '../lib/photos'
 import { chipOf, cleanDesc } from '../lib/ui'
 import { supabase } from '../lib/supabase'
+import DateRange from '../lib/DateRange'
 
-interface Item { id: number; urgent_label?: string | null; host_note?: string | null; type: string; description: string | null; status: string; urgent: boolean; planned_date: string | null; property: { name: string; address?: string | null } | null }
+interface Item { id: number; urgent_label?: string | null; host_note?: string | null; done_date?: string | null; type: string; description: string | null; status: string; urgent: boolean; planned_date: string | null; property: { name: string; address?: string | null } | null }
 interface Detail {
   order: { id: number; type: string; description: string | null; status: string; urgent: boolean; planned_date: string | null; damage_report: string | null; urgent_text?: string | null }
   notes?: { label: string; text: string }[]
@@ -34,6 +35,7 @@ export default function WorkerApp() {
   const isClean = profile?.role === 'cleaner'
   const [pwOpen, setPwOpen] = useState(false)
   const wide = useWide()
+  const [view, setView] = useState<'list' | 'table'>('list')
 
   const load = useCallback(async () => {
     const [r, e] = await callApi<{ orders: Item[] }>('worker-orders', {})
@@ -67,11 +69,20 @@ export default function WorkerApp() {
           ))}
           </>
         )
+        if (wide && isClean && view === 'table') return (
+          <>
+            <div className="pills"><button className="pill" onClick={() => setView('list')}>任务列表</button><button className="pill on">任务表格 / 导出</button></div>
+            {loading ? <Loading /> : <CleanTable items={items} />}
+          </>
+        )
         if (wide) return (
+          <>
+          {isClean && <div className="pills"><button className="pill on">任务列表</button><button className="pill" onClick={() => setView('table')}>任务表格 / 导出</button></div>}
           <div className="wgrid">
             <div className="wlist">{list}</div>
             <div className="wdetail">{open === null ? <p className="muted pad">点左边的任务，在这里查看和处理。</p> : <OrderView key={open} id={open} isClean={isClean} wide onChanged={load} onBack={() => { setOpen(null); load() }} />}</div>
           </div>
+          </>
         )
         return open === null ? list : <OrderView id={open} isClean={isClean} onChanged={load} onBack={() => { setOpen(null); load() }} />
       })()}
@@ -220,6 +231,58 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
           <div className="btn-row"><button disabled={busy} onClick={save}>{busy ? '保存中…' : '保存'}</button><button className="ghost" onClick={onClose}>取消</button></div>
         </>}
       </div>
+    </div>
+  )
+}
+
+// 清洁公司电脑端：按退房日期列出自己的清洁任务，一键导出 Excel（对账、做账用）
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+function CleanTable({ items }: { items: Item[] }) {
+  const now = new Date()
+  const [from, setFrom] = useState(ymd(new Date(now.getFullYear(), now.getMonth(), 1)))
+  const [to, setTo] = useState(ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0)))
+  const [st, setSt] = useState('全部')
+  const rows = items
+    .filter((o) => o.type === '清洁' && o.status !== '已取消' && (o.planned_date ?? '') >= from && (o.planned_date ?? '') <= to && (st === '全部' || o.status === st))
+    .sort((a, b) => (a.planned_date ?? '').localeCompare(b.planned_date ?? '') || (a.property?.name ?? '').localeCompare(b.property?.name ?? ''))
+  const setMonth = (k: number) => { setFrom(ymd(new Date(now.getFullYear(), now.getMonth() + k, 1))); setTo(ymd(new Date(now.getFullYear(), now.getMonth() + k + 1, 0))) }
+  const exportXlsx = async () => {
+    const XLSX = await import('xlsx')
+    const data = rows.map((o) => ({ 退房日: o.planned_date ?? '', 房源: o.property?.name ?? '', 地址: o.property?.address ?? '', 内容: cleanDesc(o.description) ?? '', 房东备注: o.host_note ?? '', 紧急: o.urgent && o.status !== '已完成' ? (o.urgent_label ?? '紧急') : '', 状态: o.status, 完成日: o.done_date ?? '' }))
+    const ws = XLSX.utils.json_to_sheet(data)
+    ws['!cols'] = [{ wch: 12 }, { wch: 22 }, { wch: 34 }, { wch: 28 }, { wch: 36 }, { wch: 10 }, { wch: 10 }, { wch: 12 }]
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, '清洁任务')
+    XLSX.writeFile(wb, `清洁任务_${from}至${to}.xlsx`)
+  }
+  return (
+    <div>
+      <div className="btn-row" style={{ marginBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span className="muted small">退房日</span>
+        <DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
+        <button className="ghost" onClick={() => setMonth(0)}>本月</button>
+        <button className="ghost" onClick={() => setMonth(-1)}>上个月</button>
+        <select value={st} onChange={(e) => setSt(e.target.value)} style={{ minHeight: 36 }}><option>全部</option><option>已派单</option><option>已完成</option></select>
+        <button className="primary small-btn" disabled={!rows.length} onClick={exportXlsx}>导出 Excel（{rows.length} 条）</button>
+      </div>
+      <div className="table-wrap">
+        <table style={{ minWidth: 900 }}>
+          <thead><tr><th>退房日</th><th>房源</th><th>地址</th><th>内容</th><th>房东备注</th><th>状态</th><th>完成日</th></tr></thead>
+          <tbody>
+            {rows.map((o) => (
+              <tr key={o.id}>
+                <td>{o.planned_date ?? '—'}</td>
+                <td><b>{o.property?.name}</b>{o.urgent && o.status !== '已完成' && <span className="chip amber">{o.urgent_label ?? '紧急'}</span>}</td>
+                <td>{o.property?.address ?? '—'}</td><td>{cleanDesc(o.description) || '—'}</td>
+                <td style={{ whiteSpace: 'pre-wrap', minWidth: 160 }}>{o.host_note ?? '—'}</td>
+                <td><span className={chipOf(o.status)}>{o.status}</span></td><td>{o.done_date ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!rows.length && <p className="muted pad">这段时间没有清洁任务。</p>}
+      </div>
+      <p className="muted small">地址和房东备注只在“已派单”阶段显示，做完后自动隐藏，导出的表格也一样。</p>
     </div>
   )
 }
