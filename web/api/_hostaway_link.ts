@@ -28,7 +28,7 @@ export async function linkHandler(req: Req, res: Res) {
       const { data: used } = await db.from('properties').select('id, name').eq('hostaway_id', hid).limit(1)
       if (used?.length) { res.status(400).json({ error: `这个 Hostaway 房源已经是「${used[0].name}」的主 listing` }); return }
       const { error } = await db.from('property_listings').upsert({ hostaway_id: hid, property_id: pid }, { onConflict: 'hostaway_id' })
-      if (error) { res.status(400).json({ error: /property_listings/.test(error.message) ? '还没有执行迁移 079（建 property_listings 表）' : error.message }); return }
+      if (error) { res.status(400).json({ error: /schema cache|does not exist/i.test(error.message) ? `表还没生效：${error.message}（跑过迁移 079 后在 SQL Editor 再执行 notify pgrst, 'reload schema'; 刷新接口缓存）` : error.message }); return }
       const a = await db.from('reservations').update({ property_id: pid }).eq('listing_id', hid).is('property_id', null)
       const b = await db.from('reviews').update({ property_id: pid }).eq('listing_id', hid).is('property_id', null)
       res.status(200).json({ ok: true, warn: a.error?.message || b.error?.message || null })
@@ -38,7 +38,7 @@ export async function linkHandler(req: Req, res: Res) {
       const hid = Number(req.body?.hostaway_id)
       if (!hid) { res.status(400).json({ error: '缺少 Hostaway ID' }); return }
       const { error } = await db.from('property_listings').upsert({ hostaway_id: hid, property_id: null, note: '已忽略' }, { onConflict: 'hostaway_id' })
-      if (error) { res.status(400).json({ error: /property_listings/.test(error.message) ? '还没有执行迁移 079（建 property_listings 表）' : error.message }); return }
+      if (error) { res.status(400).json({ error: /schema cache|does not exist/i.test(error.message) ? `表还没生效：${error.message}（跑过迁移 079 后在 SQL Editor 再执行 notify pgrst, 'reload schema'; 刷新接口缓存）` : error.message }); return }
       res.status(200).json({ ok: true })
       return
     }

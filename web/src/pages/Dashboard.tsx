@@ -40,7 +40,7 @@ export default function Dashboard() {
     const d = new Date(Date.now() + 15 * 86400_000)
     const until = d.toISOString().slice(0, 10)
     const { error } = await supabase.from('todo_snoozes').upsert({ key: t.key, until, note: t.text.slice(0, 120) }, { onConflict: 'key' })
-    if (error) { setSnoozeErr(/todo_snoozes/.test(error.message) ? '还没有执行迁移 080（建 todo_snoozes 表）。' : error.message); return }
+    if (error) { setSnoozeErr(/schema cache|does not exist/i.test(error.message) ? `表还没生效：${error.message}（跑过迁移后在 SQL Editor 再执行 notify pgrst, 'reload schema'; 刷新接口缓存）` : `保存失败：${error.message}`); return }
     setSnoozeErr(''); setReloadTick((n) => n + 1)
   }
   const unsnooze = async (key: string) => { await supabase.from('todo_snoozes').delete().eq('key', key); setReloadTick((n) => n + 1) }

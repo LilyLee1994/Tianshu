@@ -132,7 +132,7 @@ function MergePanel() {
     setBusy(true); setErr(''); setMsg('')
     const { data, error } = await supabase.rpc('merge_properties', { p_target: Number(target), p_source: Number(source) })
     setBusy(false); setSure(false)
-    if (error) { setErr(/merge_properties/.test(error.message) && /function/.test(error.message) ? '还没有执行迁移 079。' : error.message); return }
+    if (error) { setErr(/schema cache|does not exist/i.test(error.message) ? `函数还没生效：${error.message}（跑过迁移 079 后在 SQL Editor 再执行 notify pgrst, 'reload schema'; 刷新接口缓存）` : error.message); return }
     const parts = Object.entries((data ?? {}) as Record<string, { moved: number; skipped: number }>).map(([t, v]) => `${t.replace('public.', '')} ${v.moved}${v.skipped ? `（${v.skipped} 条冲突未移动）` : ''}`)
     setMsg(`已把「${nm(source)}」合并到「${nm(target)}」。移动的数据：${parts.join('、') || '无'}`)
     setTarget(''); setSource('')
