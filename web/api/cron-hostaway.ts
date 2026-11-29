@@ -253,7 +253,7 @@ async function detectOrderAlerts(db: ReturnType<typeof adminClient>, today: stri
   return out.length
 }
 
-// 自动派清洁：今天和明天退房的订单，各生成一张清洁单。
+// 生成清洁单：每天同步时，只生成“明天退房”的订单（提前一天派发）。当天退房的订单前一天已经生成过。
 // 房东自己做清洁的房源跳过。生成的清洁单都进“待派单”，由助理在工单页手动（可一键批量）派发给清洁公司，系统不自动派、不自动发通知。
 async function autoCleaning(db: ReturnType<typeof adminClient>, today: string) {
   const { data: pr } = await db.from('properties').select('id, cleaning_by')
@@ -262,7 +262,7 @@ async function autoCleaning(db: ReturnType<typeof adminClient>, today: string) {
   const cols = 'id, property_id, arrival_date, departure_date, status, guest_name'
   const { data: near } = await db.from('reservations').select(cols).not('property_id', 'is', null).gte('arrival_date', today).lte('arrival_date', addDays(today, 4))
   const arrivals = (near ?? []).filter((r) => active(r.status))
-  const { data: outs } = await db.from('reservations').select(cols).not('property_id', 'is', null).gte('departure_date', today).lte('departure_date', addDays(today, 1))
+  const { data: outs } = await db.from('reservations').select(cols).not('property_id', 'is', null).eq('departure_date', addDays(today, 1))
   const { data: have } = await db.from('work_orders').select('reservation_id').eq('type', '清洁').not('reservation_id', 'is', null)
   const haveSet = new Set((have ?? []).map((h) => Number(h.reservation_id)))
 
