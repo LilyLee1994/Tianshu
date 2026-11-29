@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState , useLayoutEffect, useRef } from 'react'
 import { cleanDesc } from '../lib/ui'
 import Loading from '../lib/Loading'
 import { useNavigate } from 'react-router-dom'
@@ -35,13 +35,30 @@ export default function Dashboard() {
   const [snoozes, setSnoozes] = useState<{ key: string; until: string; note: string | null }[]>([])
   const [snoozeErr, setSnoozeErr] = useState('')
   const [reloadTick, setReloadTick] = useState(0)
+  const [leaving, setLeaving] = useState<Set<string>>(new Set())
+  // 卡片被移走后，剩下的卡片平滑滑到新位置（FLIP）
+  const pos = useRef(new Map<string, DOMRect>())
+  useLayoutEffect(() => {
+    const els = document.querySelectorAll<HTMLElement>('.notes > [data-k]')
+    const next = new Map<string, DOMRect>()
+    els.forEach((el) => {
+      const k = el.dataset.k!; const r = el.getBoundingClientRect(); next.set(k, r)
+      const o = pos.current.get(k)
+      if (o && (Math.abs(o.left - r.left) > 1 || Math.abs(o.top - r.top) > 1)) {
+        el.style.transition = 'none'; el.style.transform = `translate(${o.left - r.left}px, ${o.top - r.top}px)`
+        requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = 'transform .35s cubic-bezier(.2,.8,.2,1)'; el.style.transform = '' }))
+      }
+    })
+    pos.current = next
+  }, [todos])
   const snooze = async (t: Todo) => {
     if (!t.key) return
     const d = new Date(Date.now() + 15 * 86400_000)
     const until = d.toISOString().slice(0, 10)
     const { error } = await supabase.from('todo_snoozes').upsert({ key: t.key, until, note: t.text.slice(0, 120) }, { onConflict: 'key' })
     if (error) { setSnoozeErr(/schema cache|does not exist/i.test(error.message) ? `表还没生效：${error.message}（跑过迁移后在 SQL Editor 再执行 notify pgrst, 'reload schema'; 刷新接口缓存）` : `保存失败：${error.message}`); return }
-    setSnoozeErr(''); setReloadTick((n) => n + 1)
+    setSnoozeErr(''); setLeaving((x) => new Set(x).add(t.key!))
+    setTimeout(() => { setReloadTick((n) => n + 1); setLeaving(new Set()) }, 320)
   }
   const unsnooze = async (key: string) => { await supabase.from('todo_snoozes').delete().eq('key', key); setReloadTick((n) => n + 1) }
   const [owners, setOwners] = useState<{ name: string; who: string }[]>([])
@@ -255,11 +272,11 @@ export default function Dashboard() {
       <div className="notes">
         {[...LV.map((l) => l.k)].flatMap((k) => [
           ...todos.filter((t) => t.lv === k).map((t, i) => (
-            <div key={`s${k}${i}`} role="button" tabIndex={0} className={`note ${t.lv}`} onClick={() => nav(t.to)} onKeyDown={(e) => { if (e.key === 'Enter') nav(t.to) }}>
+            <div key={`s${k}${i}`} data-k={t.key ?? `${t.tag}|${t.text}`} role="button" tabIndex={0} className={`note ${t.lv}${t.key && leaving.has(t.key) ? ' leaving' : ''}`} onClick={() => nav(t.to)} onKeyDown={(e) => { if (e.key === 'Enter') nav(t.to) }}>
               <span className="note-tag">{t.tag}</span>
               <span className="note-text">{t.text}</span>
               {whoOf(t.text) && <span className="note-who">负责助理：{whoOf(t.text)}</span>}
-              {t.key && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button data-nopending title="这套房确认就是这样（比如房东自住），15 天内不再出现这条提醒，到期后自动恢复检查" onClick={() => snooze(t)}>已确认，15 天内不再提醒</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
+              {t.key && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button title="这套房确认就是这样（比如房东自住），15 天内不再出现这条提醒，到期后自动恢复检查" onClick={() => snooze(t)}>已确认，15 天内不再提醒</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
             </div>
           )),
           ...tasks.filter((t) => taskLevel(t) === k).sort((a, b) => a.due_at.localeCompare(b.due_at)).map((t) => <TaskNote key={`t${t.id}`} t={t} onChanged={loadTasks} onErr={setTaskErr} />),
