@@ -48,7 +48,7 @@ function linkPaths(rows: any[]) {
 
 export default async function handler(req: Req, res: Res) {
   // 房源配对（list / link / create）也走这个接口：Vercel 函数数量有上限，合并在一起
-  if (['list', 'link', 'create'].includes(req.body?.action)) return linkHandler(req, res)
+  if (['list', 'link', 'create', 'addlisting', 'ignore'].includes(req.body?.action)) return linkHandler(req, res)
   try {
     const db = adminClient()
     if (!(await requireAdmin(req, res, db))) return

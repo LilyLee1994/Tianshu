@@ -1,5 +1,5 @@
 import { adminClient, authenticate, sydneyToday, type Req, type Res } from './_lib.js'
-import { hostawayAll, hostawayGet, hostawayToken } from './_hostaway.js'
+import { hostawayAll, hostawayGet, hostawayToken, extraListings } from './_hostaway.js'
 
 // Hostaway 每日同步。一次调用最多跑约 45 秒，做不完就把进度存进数据库，下次调用接着做：
 //   阶段：订单 → 自动派清洁 → 评价 → 日历快照（每个房源未来 180 天，逐个房源）
@@ -31,7 +31,8 @@ interface State { phase: Phase; calOffset: number; lookback?: number; resOffset?
 async function linkListings(db: ReturnType<typeof adminClient>, t: string) {
   const listings = await hostawayAll(t, '/listings', 10)
   const { data: props } = await db.from('properties').select('id, name, hostaway_id')
-  const known = new Set((props ?? []).filter((p) => p.hostaway_id).map((p) => Number(p.hostaway_id)))
+  const ex = await extraListings(db)
+  const known = new Set([...(props ?? []).filter((p) => p.hostaway_id).map((p) => Number(p.hostaway_id)), ...ex.map.keys(), ...ex.ignored])
   const byName = new Map((props ?? []).filter((p) => !p.hostaway_id).map((p) => [String(p.name).trim().toLowerCase(), p.id as number]))
   let linked = 0
   const unmatched: string[] = []
@@ -58,6 +59,7 @@ async function cleaningRun(db: ReturnType<typeof adminClient>) {
   const t = await hostawayToken()
   const { data: props } = await db.from('properties').select('id, hostaway_id').not('hostaway_id', 'is', null)
   const byHost = new Map((props ?? []).map((p) => [Number(p.hostaway_id), p.id as number]))
+  ;(await extraListings(db)).map.forEach((pid, hid) => { if (!byHost.has(hid)) byHost.set(hid, pid) })
   const [outs, ins] = await Promise.all([
     hostawayAll(t, `/reservations?departureStartDate=${tomorrow}&departureEndDate=${tomorrow}`, 10),
     hostawayAll(t, `/reservations?arrivalStartDate=${tomorrow}&arrivalEndDate=${addDays(tomorrow, 1)}`, 10),
@@ -120,6 +122,7 @@ export default async function handler(req: Req, res: Res) {
     }
     const { data: props } = await db.from('properties').select('id, hostaway_id, cleaning_by').not('hostaway_id', 'is', null).order('id')
     const byHost = new Map((props ?? []).map((p) => [Number(p.hostaway_id), p.id as number]))
+    ;(await extraListings(db)).map.forEach((pid, hid) => { if (!byHost.has(hid)) byHost.set(hid, pid) })
 
     // 分页拉取，每页写库后记下偏移量；时间不够就停下，下次接着拉
     const pull = async (path: string, key: 'resOffset' | 'revOffset', handle: (rows: any[]) => Promise<void>) => {

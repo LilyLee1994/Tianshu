@@ -1,4 +1,5 @@
 import { adminClient, requireAdmin, type Req, type Res } from './_lib.js'
+import { extraListings } from './_hostaway.js'
 
 // 从 Hostaway 拉取房源，写入 properties / property_details。
 // 只更新来自 Hostaway 的字段；人工填的合同、主责助理不动；WiFi 和锁盒密码只在库里是空的时才填。
@@ -64,6 +65,8 @@ export default async function handler(req: Req, res: Res) {
 
     const { data: existing } = await db.from('properties').select('id, name, hostaway_id')
     const byHost = new Map((existing ?? []).filter((p) => p.hostaway_id).map((p) => [Number(p.hostaway_id), p.id as number]))
+    const exl = await extraListings(db)
+    exl.map.forEach((pid, hid) => { if (!byHost.has(hid)) byHost.set(hid, pid) })
     const byName = new Map((existing ?? []).filter((p) => !p.hostaway_id).map((p) => [String(p.name).toLowerCase(), p.id as number]))
 
     let created = 0, updated = 0, airbnbFound = 0, bookingFound = 0
@@ -72,6 +75,7 @@ export default async function handler(req: Req, res: Res) {
       const hid = Number(l.id)
       const name = str(l.internalListingName) ?? str(l.name) ?? str(l.externalListingName)
       if (!hid || !name) { skipped.push(`id=${l.id}（没有名称）`); continue }
+      if (exl.map.has(hid) || exl.ignored.has(hid)) continue // 同一套房的其他 listing / 已忽略的，不新建也不覆盖主 listing
       const address = str(l.address) ?? (([str(l.street), str(l.city), str(l.state)].filter(Boolean).join(', ')) || null)
       const region = str(l.city)
 

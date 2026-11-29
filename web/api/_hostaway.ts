@@ -41,3 +41,13 @@ export async function hostawayAll(t: string, path: string, maxPages = 30): Promi
   }
   return out
 }
+
+// 一套房有多个 Hostaway listing：额外的 listing 记在 property_listings 表（property_id 为空 = 已忽略）。
+// 返回 hostaway_id → property_id（只含已归属的）；ignored 是被标记为忽略的 listing。
+export async function extraListings(db: any): Promise<{ map: Map<number, number>; ignored: Set<number> }> {
+  const map = new Map<number, number>(); const ignored = new Set<number>()
+  const { data, error } = await db.from('property_listings').select('hostaway_id, property_id')
+  if (error) return { map, ignored } // 表还没建（迁移 079 没跑）就当没有，不影响原有同步
+  for (const r of data ?? []) { if (r.property_id) map.set(Number(r.hostaway_id), Number(r.property_id)); else ignored.add(Number(r.hostaway_id)) }
+  return { map, ignored }
+}

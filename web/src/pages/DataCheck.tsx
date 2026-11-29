@@ -24,7 +24,7 @@ function Block({ title, count, rows, cols }: { title: string; count: number | nu
 
 
 // ===== Hostaway 房源配对：列出 Hostaway 里没关联到档案的房源，手动选档案配上 =====
-type HL = { id: number; internal: string; name: string; external: string; address?: string; dup?: { name: string; hostaway_id: number } | null }
+type HL = { id: number; internal: string; name: string; external: string; address?: string; dup?: { id: number; name: string; hostaway_id: number } | null }
 type UP = { id: number; name: string; legacy: boolean }
 const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, ' ').trim()
 const score = (a: string, b: string) => {
@@ -70,6 +70,14 @@ function LinkPanel() {
     setMsg(`已新建档案：${h.internal || h.name}（记得到“房源档案”里分配助理、补全资料）${r?.warn ? `（提示：${r.warn}）` : ''}`)
     setData((d) => d && { ...d, hostaway: d.hostaway.filter((x) => x.id !== h.id) })
   }
+  const act = async (h: HL, action: 'addlisting' | 'ignore', okMsg: string) => {
+    setSaving(h.id); setErr('')
+    const [r, e] = await callApi<{ ok: boolean; warn?: string | null }>('hostaway-inventory', { action, hostaway_id: h.id, property_id: h.dup?.id })
+    setSaving(null)
+    if (e) { setErr(e); return }
+    setMsg(`${okMsg}：${h.internal || h.name}${r?.warn ? `（提示：${r.warn}）` : ''}`)
+    setData((d) => d && { ...d, hostaway: d.hostaway.filter((x) => x.id !== h.id) })
+  }
   return (
     <section className="card" style={{ marginBottom: 16 }}>
       <h3 style={{ marginTop: 0 }}>Hostaway 房源配对</h3>
@@ -88,11 +96,15 @@ function LinkPanel() {
                   <tr key={h.id}>
                     <td>{h.internal || h.name}{h.internal && h.name && h.name !== h.internal && <div className="muted small">{h.name}</div>}{h.dup && <div className="small" style={{ color: '#9a5a00' }}>档案里已有同名房源「{h.dup.name}」，它关联的是另一个 Hostaway ID：{h.dup.hostaway_id}（这里的 {h.id} 可能是 Hostaway 里重复建的房源）</div>}</td>
                     <td>{h.id}</td>
-                    <td><select value={pick[h.id] ?? ''} onChange={(e) => setPick({ ...pick, [h.id]: e.target.value })}>
+                    <td>{h.dup ? <span className="muted small">已有同名档案</span> : <select value={pick[h.id] ?? ''} onChange={(e) => setPick({ ...pick, [h.id]: e.target.value })}>
                       <option value="">选择档案…</option>
                       {data.unlinked.map((u) => <option key={u.id} value={u.id}>{u.name}{u.legacy ? '（旧房源）' : ''}</option>)}
-                    </select></td>
-                    <td><button disabled={!pick[h.id] || saving === h.id} onClick={() => link(h)}>{saving === h.id ? '处理中…' : '配对'}</button>{!h.dup && <button className="ghost" disabled={saving === h.id} title="系统里没有这套房：按 Hostaway 的名字新建一条房源档案" onClick={() => create(h)}>新建档案</button>}</td>
+                    </select>}</td>
+                    <td>
+                      {h.dup ? <button disabled={saving === h.id} title="同一套房在 Hostaway 里的另一个 listing：订单、评价归到这套房名下" onClick={() => act(h, 'addlisting', '已并入')}>并入「{h.dup.name}」</button>
+                        : <><button disabled={!pick[h.id] || saving === h.id} onClick={() => link(h)}>{saving === h.id ? '处理中…' : '配对'}</button><button className="ghost" disabled={saving === h.id} title="系统里没有这套房：按 Hostaway 的名字新建一条房源档案" onClick={() => create(h)}>新建档案</button></>}
+                      <button className="ghost" disabled={saving === h.id} title="重复或已下架的 listing：以后不再提示" onClick={() => act(h, 'ignore', '已忽略')}>忽略</button>
+                    </td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -101,6 +113,43 @@ function LinkPanel() {
           {data.hostaway.length === 0 && <p className="muted small">Hostaway 里的房源都已经关联了档案。</p>}
         </>
       )}
+    </section>
+  )
+}
+
+// ===== 合并重复房源：同一套房在系统里建了多条档案时，把它们合成一条 =====
+function MergePanel() {
+  const [props, setProps] = useState<{ id: number; name: string; hostaway_id: number | null }[]>([])
+  const [target, setTarget] = useState('')
+  const [source, setSource] = useState('')
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [msg, setMsg] = useState('')
+  useEffect(() => { supabase.from('properties').select('id, name, hostaway_id').order('name').limit(2000).then(({ data }) => setProps((data ?? []) as never)) }, [msg])
+  const nm = (id: string) => props.find((p) => String(p.id) === id)?.name ?? ''
+  const go = async () => {
+    setBusy(true); setErr(''); setMsg('')
+    const { data, error } = await supabase.rpc('merge_properties', { p_target: Number(target), p_source: Number(source) })
+    setBusy(false); setSure(false)
+    if (error) { setErr(/merge_properties/.test(error.message) && /function/.test(error.message) ? '还没有执行迁移 079。' : error.message); return }
+    const parts = Object.entries((data ?? {}) as Record<string, { moved: number; skipped: number }>).map(([t, v]) => `${t.replace('public.', '')} ${v.moved}${v.skipped ? `（${v.skipped} 条冲突未移动）` : ''}`)
+    setMsg(`已把「${nm(source)}」合并到「${nm(target)}」。移动的数据：${parts.join('、') || '无'}`)
+    setTarget(''); setSource('')
+  }
+  return (
+    <section className="card" style={{ marginBottom: 16 }}>
+      <h3 style={{ marginTop: 0 }}>合并重复房源</h3>
+      <p className="muted small">同一套房在系统里有多条档案时用（比如 Castle Hill 01 / Castle Hill 01 New / Castle Hill 01 最新）。选好“保留哪条”和“并入哪条”：并入那条的订单、评价、清洁单、款项、索赔、结算等全部转到保留的这条，它的 Hostaway listing 变成保留那条的“其他 listing”，然后并入那条档案被删除。<b>不能撤销</b>，合并前请先确认两条是同一套房。</p>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <label>保留这条<select value={target} onChange={(e) => { setTarget(e.target.value); setSure(false) }}><option value="">选择房源…</option>{props.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label>并入这条（会被删除）<select value={source} onChange={(e) => { setSource(e.target.value); setSure(false) }}><option value="">选择房源…</option>{props.filter((p) => String(p.id) !== target).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        {!sure
+          ? <button className="primary small-btn" disabled={!target || !source} onClick={() => setSure(true)}>合并</button>
+          : <><button className="primary small-btn" style={{ background: '#b3261e', borderColor: '#b3261e' }} disabled={busy} onClick={go}>{busy ? '合并中…' : `确认：把「${nm(source)}」并入「${nm(target)}」`}</button><button className="ghost" onClick={() => setSure(false)}>取消</button></>}
+      </div>
+      {err && <p className="error">{err}</p>}
+      {msg && <p className="small" style={{ color: '#0a7a56' }}>{msg}</p>}
     </section>
   )
 }
@@ -165,6 +214,7 @@ export default function DataCheck() {
       <h1>同步数据检查</h1>
       <p className="muted">看一眼 Hostaway 同步下来的数据对不对：哪一列是空的，说明字段还没对上，告诉开发就行。</p>
       <LinkPanel />
+      <MergePanel />
       <section className="card" style={{ marginBottom: 16 }}>
         <h3 style={{ marginTop: 0 }}>Hostaway 字段盘点</h3>
         <p className="muted small">看你的 Hostaway 账号实际能拿到哪些内容、每个字段有多少条填了值。姓名、联系方式、密码、评价正文不会显示。</p>

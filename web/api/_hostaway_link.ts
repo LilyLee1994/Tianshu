@@ -1,5 +1,5 @@
 import { adminClient, requireAdmin, type Req, type Res } from './_lib.js'
-import { hostawayAll, hostawayToken } from './_hostaway.js'
+import { hostawayAll, hostawayToken, extraListings } from './_hostaway.js'
 
 // Hostaway 房源 ↔ 房源档案 手动配对（管理员）
 //   action=list：返回 Hostaway 里还没关联到任何档案的房源，和还没关联 Hostaway 的档案
@@ -22,6 +22,26 @@ export async function linkHandler(req: Req, res: Res) {
       res.status(200).json({ ok: true, warn: a.error?.message || b.error?.message || null })
       return
     }
+    if (action === 'addlisting') {  // 把这个 Hostaway listing 并入一套已有房源（同一套房的另一个 listing）
+      const pid = Number(req.body?.property_id), hid = Number(req.body?.hostaway_id)
+      if (!pid || !hid) { res.status(400).json({ error: '缺少房源或 Hostaway ID' }); return }
+      const { data: used } = await db.from('properties').select('id, name').eq('hostaway_id', hid).limit(1)
+      if (used?.length) { res.status(400).json({ error: `这个 Hostaway 房源已经是「${used[0].name}」的主 listing` }); return }
+      const { error } = await db.from('property_listings').upsert({ hostaway_id: hid, property_id: pid }, { onConflict: 'hostaway_id' })
+      if (error) { res.status(400).json({ error: /property_listings/.test(error.message) ? '还没有执行迁移 079（建 property_listings 表）' : error.message }); return }
+      const a = await db.from('reservations').update({ property_id: pid }).eq('listing_id', hid).is('property_id', null)
+      const b = await db.from('reviews').update({ property_id: pid }).eq('listing_id', hid).is('property_id', null)
+      res.status(200).json({ ok: true, warn: a.error?.message || b.error?.message || null })
+      return
+    }
+    if (action === 'ignore') {  // 标记忽略：重复或已下架的 listing，同步时不再提示
+      const hid = Number(req.body?.hostaway_id)
+      if (!hid) { res.status(400).json({ error: '缺少 Hostaway ID' }); return }
+      const { error } = await db.from('property_listings').upsert({ hostaway_id: hid, property_id: null, note: '已忽略' }, { onConflict: 'hostaway_id' })
+      if (error) { res.status(400).json({ error: /property_listings/.test(error.message) ? '还没有执行迁移 079（建 property_listings 表）' : error.message }); return }
+      res.status(200).json({ ok: true })
+      return
+    }
     if (action === 'create') {
       const hid = Number(req.body?.hostaway_id), name = String(req.body?.name ?? '').trim()
       if (!hid || !name) { res.status(400).json({ error: '缺少 Hostaway ID 或房源名称' }); return }
@@ -38,8 +58,9 @@ export async function linkHandler(req: Req, res: Res) {
     const t = await hostawayToken()
     const listings = await hostawayAll(t, '/listings', 10)
     const { data: props } = await db.from('properties').select('id, name, hostaway_id, legacy')
-    const known = new Set((props ?? []).filter((p) => p.hostaway_id).map((p) => Number(p.hostaway_id)))
-    const byName = new Map((props ?? []).filter((p) => p.hostaway_id).map((p) => [String(p.name).trim().toLowerCase(), { name: String(p.name), hostaway_id: Number(p.hostaway_id) }]))
+    const ex = await extraListings(db)
+    const known = new Set([...(props ?? []).filter((p) => p.hostaway_id).map((p) => Number(p.hostaway_id)), ...ex.map.keys(), ...ex.ignored])
+    const byName = new Map((props ?? []).filter((p) => p.hostaway_id).map((p) => [String(p.name).trim().toLowerCase(), { id: p.id as number, name: String(p.name), hostaway_id: Number(p.hostaway_id) }]))
     const hostaway = listings.filter((l) => l.id && !known.has(Number(l.id))).map((l) => ({
       id: Number(l.id), internal: l.internalListingName ?? '', name: l.name ?? '', external: l.externalListingName ?? '', address: l.address ?? l.publicAddress ?? '',
       // 档案里已有同名房源、并且已经关联了另一个 Hostaway ID：多半是 Hostaway 里重复建了房源
