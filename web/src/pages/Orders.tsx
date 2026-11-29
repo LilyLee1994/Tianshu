@@ -59,12 +59,12 @@ export default function Orders({ scope = 'other' }: { scope?: 'repair' | 'other'
     if (o.error) setErr(o.error.message); else {
       const list = o.data as unknown as Order[]
       setRows(list)
-      // 清洁单对应订单的备注（订单备注 / 客人留言 / 房东备注），只取还没完成的清洁单，分批查
+      // 清洁单对应订单的房东备注（订单备注、客人留言不显示），只取还没完成的清洁单，分批查
       const rids = [...new Set(list.filter((x) => x.type === '清洁' && x.reservation_id && !['已完成', '已取消'].includes(x.status)).map((x) => Number(x.reservation_id)))]
       const m: Record<number, ResvNotes> = {}
       for (let i = 0; i < rids.length; i += 80) {
-        const { data: rs } = await supabase.from('reservations').select('id, c:raw->>comment, g:raw->>guestNote, h:raw->>hostNote').in('id', rids.slice(i, i + 80))
-        ;(rs ?? []).forEach((r) => { const x = r as unknown as { id: number } & ResvNotes; m[x.id] = { c: x.c?.trim() || null, g: x.g?.trim() || null, h: x.h?.trim() || null } })
+        const { data: rs } = await supabase.from('reservations').select('id, h:raw->>hostNote').in('id', rids.slice(i, i + 80))
+        ;(rs ?? []).forEach((r) => { const x = r as unknown as { id: number } & ResvNotes; m[x.id] = { c: null, g: null, h: x.h?.trim() || null } })
       }
       setNotes(m)
     }
@@ -304,7 +304,7 @@ function DispatchCleaning({ orders, cleaners, onClose, onDone }: { orders: Order
 // 清洁单对应订单的备注：默认只显示前 60 个字，点“展开”看全文
 function ResvNoteBox({ n }: { n: ResvNotes }) {
   const [open, setOpen] = useState(false)
-  const items = [['订单备注', n.c], ['客人留言', n.g], ['房东备注', n.h]].filter(([, v]) => v) as [string, string][]
+  const items = [['房东备注', n.h]].filter(([, v]) => v) as [string, string][]
   if (!items.length) return null
   const long = items.some(([, v]) => v.length > 60)
   return (
