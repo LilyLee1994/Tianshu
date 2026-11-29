@@ -18,7 +18,7 @@ interface Details {
 }
 interface Contract {
   water: string; power: string; gas: string; internet: string; recharge_back: string
-  end_date: string | null; base_status: '筹备中' | '运营中'
+  end_date: string | null; base_status: '筹备中' | '运营中' | '已停止'
 }
 interface Row {
   id: number; name: string; address: string | null; region: string | null; assistant_id: string | null
@@ -33,13 +33,14 @@ const dash = (v: unknown) => (v === null || v === undefined || v === '' ? '—' 
 const PAY = ['未填', '房东', '公司代缴']
 
 export function statusOf(c: Contract | null, legacy = false) {
+  if (c?.base_status === '已停止') return '已停止'
   if (legacy) return '运营中'
   if (!c) return '待登记合同'
   const full = [c.water, c.power, c.gas, c.internet].every((x) => x !== '未填') && !!c.end_date
   if (!full) return '待登记合同'
   return c.base_status === '筹备中' ? '可上线' : '运营中'
 }
-const statusClass = (s: string) => (s === '待登记合同' ? 'chip amber' : s === '可上线' ? 'chip blue' : 'chip green')
+const statusClass = (s: string) => (s === '待登记合同' ? 'chip amber' : s === '可上线' ? 'chip blue' : s === '已停止' ? 'chip' : 'chip green')
 
 export default function Properties() {
   const { profile } = useAuth()
@@ -456,7 +457,7 @@ function EditForm({ row, isAdmin, assistants, onCancel, onSaved }: { row: Row; i
         {sel('网络', ct.internet, PAY, (v) => setCt({ ...ct, internet: v }))}
         {sel('代缴费用是否从房东结算里扣回', ct.recharge_back, ['未填', '是', '否'], (v) => setCt({ ...ct, recharge_back: v }))}
         <label>合同到期日<input type="date" value={ct.end_date} onChange={(e) => setCt({ ...ct, end_date: e.target.value })} /></label>
-        {sel('运营阶段', ct.base_status, ['筹备中', '运营中'], (v) => setCt({ ...ct, base_status: v as Contract['base_status'] }))}
+        {sel('运营阶段', ct.base_status, ['筹备中', '运营中', '已停止'], (v) => setCt({ ...ct, base_status: v as Contract['base_status'] }))}
       </div></>}
       {err && <div className="err">{err}</div>}
       <div className="btn-row">

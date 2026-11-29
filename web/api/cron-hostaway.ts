@@ -28,6 +28,12 @@ interface State { phase: Phase; calOffset: number; lookback?: number; resOffset?
 
 // 自动关联：Hostaway 房源（按 ID 已关联的跳过）→ 按名字对系统里还没关联的房源，对上就填 hostaway_id，
 // 并把之前没对上房源的订单、评价补上房源。不会新建房源，避免名字不一致时多出重复的房源。
+// 运营阶段为「已停止」的房源：不生成清洁单、不同步日历（迁移 083 之前表里没有这个值，查不到就当没有）
+async function stoppedIds(db: ReturnType<typeof adminClient>): Promise<Set<number>> {
+  const { data } = await db.from('property_contracts').select('property_id').eq('base_status', '已停止')
+  return new Set((data ?? []).map((x) => Number(x.property_id)))
+}
+
 async function linkListings(db: ReturnType<typeof adminClient>, t: string) {
   const listings = await hostawayAll(t, '/listings', 10)
   const { data: props } = await db.from('properties').select('id, name, hostaway_id')
@@ -121,6 +127,7 @@ export default async function handler(req: Req, res: Res) {
       st.phase = 'reservations'; await save()
     }
     const { data: props } = await db.from('properties').select('id, hostaway_id, cleaning_by').not('hostaway_id', 'is', null).order('id')
+    const stopSet = await stoppedIds(db)   // 已停止的房源：不再同步日历
     const byHost = new Map((props ?? []).map((p) => [Number(p.hostaway_id), p.id as number]))
     ;(await extraListings(db)).map.forEach((pid, hid) => { if (!byHost.has(hid)) byHost.set(hid, pid) })
 
@@ -194,7 +201,7 @@ export default async function handler(req: Req, res: Res) {
     }
 
     if (st.phase === 'calendar') {
-      const list = props ?? []
+      const list = (props ?? []).filter((p) => !stopSet.has(Number(p.id)))   // 已停止的房源不拉日历
       while (st.calOffset < list.length && left() > 8_000) {
         const p = list[st.calOffset]
         try {
@@ -286,6 +293,7 @@ async function detectOrderAlerts(db: ReturnType<typeof adminClient>, today: stri
 async function autoCleaning(db: ReturnType<typeof adminClient>, today: string, generate = true) {
   const { data: pr } = await db.from('properties').select('id, cleaning_by')
   const ownerCleans = new Set((pr ?? []).filter((p) => p.cleaning_by === '房东自己').map((p) => p.id as number))
+  ;(await stoppedIds(db)).forEach((id) => ownerCleans.add(id))   // 已停止的房源不生成清洁单
 
   const cols = 'id, property_id, arrival_date, departure_date, status, guest_name'
   const { data: near } = await db.from('reservations').select(cols).not('property_id', 'is', null).gte('arrival_date', today).lte('arrival_date', addDays(today, 4))

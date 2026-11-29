@@ -139,8 +139,10 @@ export default function Dashboard() {
             by.set(c.property_id, e)
           }
           const stop = /不做|old|long|back ?up|备用|暂时关闭|对账/i
+          const stoppedRes = await supabase.from('property_contracts').select('property_id').eq('base_status', '已停止')
+          const stopped = new Set((stoppedRes.data ?? []).map((x: { property_id: number }) => x.property_id))
           for (const h of (hp ?? []) as { id: number; name: string; assistant_id: string | null }[]) {
-            if (stop.test(h.name) || !mine(h.assistant_id)) continue
+            if (stop.test(h.name) || stopped.has(h.id) || !mine(h.assistant_id)) continue
             const e = by.get(h.id)
             if (!e || e.days < 20) { t.push({ tag: '房源不可订', text: `${tagOf(h.assistant_id)}${h.name} · Hostaway 里没有未来 30 天的日历数据，房源可能已下架或没同步上`, to: `/properties?id=${h.id}`, cls: 'amber', lv: 'yellow', key: `unavail:${h.id}:nodata` }); continue }
             if (e.blocked >= 25) t.push({ tag: '房源不可订', text: `${tagOf(h.assistant_id)}${h.name} · 未来 30 天有 ${e.blocked} 天被关闭，不可订（不是已订出）`, to: `/properties?id=${h.id}`, cls: 'amber', lv: 'red', key: `unavail:${h.id}:closed` })
@@ -227,7 +229,7 @@ export default function Dashboard() {
         // 资料填齐、运营阶段还是“筹备中”：可以上线了，提醒负责的助理去上线
         if (statusOf(c as never) === '可上线' && (mine(r.assistant_id) || launchMine.has(r.id))) { readySet.add(r.id); t.push({ tag: '可上线', text: `${tagOf(r.assistant_id)}${r.name} 资料已填齐，可以上线了；上线后把运营阶段改为“运营中”`, to: `/properties?id=${r.id}`, cls: 'blue', lv: 'orange' }) }
         const d = daysTo(c?.end_date ?? null)
-        if (isMine && d !== null && d >= 0 && d <= 60) t.push({ tag: '到期', text: `${r.name} 合同 ${d} 天后到期`, to: `/properties?id=${r.id}`, cls: 'amber', lv: d <= 7 ? 'red' : d <= 30 ? 'orange' : 'yellow' })
+        if (isMine && d !== null && d >= 0 && d <= 60 && statusOf(c as never) !== '已停止') t.push({ tag: '到期', text: `${r.name} 合同 ${d} 天后到期`, to: `/properties?id=${r.id}`, cls: 'amber', lv: d <= 7 ? 'red' : d <= 30 ? 'orange' : 'yellow' })
       }
       // 「可上线」便签和「上线」步骤便签是同一件事，合并成一张：有「可上线」就不再出「上线」那张
       for (const n of stepNotes) if (!(n.isLaunch && readySet.has(n.pid))) t.push(n.todo)
