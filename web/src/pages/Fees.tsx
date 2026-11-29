@@ -32,7 +32,7 @@ export default function Fees() {
       <div className="title-row"><h1>清洁费</h1><input placeholder="搜索房源" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <p className="muted small">这里只做记录。“向客人收取”随 Hostaway 自动更新：每天同步时，如果某个房源最近订单的清洁费变了，就记一条新的，旧的保留。“谁清洁”标明是 Alisa 做还是房东自己做。点房源名可以看价格变化的历史。已有 {n} / {shown.length} 个房源有记录。</p>
       <div className="table-wrap">
-        <table className="tight" style={{ width: 'auto', minWidth: 0 }}>
+        <table className="tight" style={{ width: '100%', minWidth: 0 }}>
           <thead><tr><th>房源</th><th>谁清洁</th><th>向客人收取</th><th>最近变化</th></tr></thead>
           <tbody>
             {shown.map((p) => {

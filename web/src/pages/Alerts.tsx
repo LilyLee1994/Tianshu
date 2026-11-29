@@ -50,7 +50,7 @@ export default function Alerts() {
       <p className="muted small">新订单的清洁费或房费，比这个房源近半年的订单低得太多时，会在这里提醒负责人。看过没问题，或者处理完了，点“已处理”。判断标准：清洁费比这个房源平时低 $10 以上（不管是谁做清洁都查）；订单总价是 0；每晚房费低于平时的 60%。订单不足 5 单的房源、28 晚以上的长单不判断。</p>
       {msg && <p className="muted">{msg}</p>}
       <div className="table-wrap">
-        <table className="tight" style={{ width: 'auto', minWidth: 0 }}>
+        <table className="tight" style={{ width: '100%', minWidth: 0 }}>
           <thead><tr><th>房源</th><th>负责人</th><th>类型</th><th>情况</th><th>客人</th><th>提醒时间</th>{done && <th>处理</th>}<th>操作</th></tr></thead>
           <tbody>{shown.map((r) => (
             <tr key={`${r.reservation_id}${r.kind}`} id={`al-${r.reservation_id}-${r.kind}`} className={r.reservation_id === focusId ? 'focus-row' : undefined}>

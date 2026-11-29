@@ -68,7 +68,7 @@ export default function Vault() {
 
       {tab === 'company' && (
         <div className="table-wrap">
-          <table className="tight" style={{ width: 'auto', minWidth: 0 }}>
+          <table className="tight" style={{ width: '100%', minWidth: 0 }}>
             <thead><tr><th>名称</th><th>账号</th><th>密码</th><th>备注</th><th>其他列（原表）</th><th>最后修改</th><th></th></tr></thead>
             <tbody>{cShown.map((r) => (
               <tr key={r.id}>
@@ -86,7 +86,7 @@ export default function Vault() {
 
       {tab === 'platform' && (
         <div className="table-wrap">
-          <table className="tight" style={{ width: 'auto', minWidth: 0 }}>
+          <table className="tight" style={{ width: '100%', minWidth: 0 }}>
             <thead><tr><th>登录邮箱</th><th>Airbnb 密码</th><th>Google 密码</th><th>房源</th><th>最后修改</th><th></th></tr></thead>
             <tbody>{pShown.map((r) => (
               <tr key={r.id}>
