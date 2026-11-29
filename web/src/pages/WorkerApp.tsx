@@ -326,18 +326,17 @@ interface BRow { folder: string; files: File[]; cands: Item[]; pick: number | nu
 
 function BulkUpload({ items, onClose, onDone }: { items: Item[]; onClose: () => void; onDone: (msg: string) => void }) {
   const pending = items.filter((o) => o.type === '清洁' && o.status === '已派单')
-  const [files, setFiles] = useState<File[]>([])
+  const [files, setFiles] = useState<{ f: File; folder: string }[]>([])
   const [rows, setRows] = useState<BRow[]>([])
   const [busy, setBusy] = useState(false)
   const [prog, setProg] = useState('')
   const [fails, setFails] = useState<string[]>([])
+  const [over, setOver] = useState(false)
 
-  const build = (all: File[]) => {
+  const build = (all: { f: File; folder: string }[]) => {
     const g = new Map<string, File[]>()
-    for (const f of all) {
+    for (const { f, folder } of all) {
       if (!f.type.startsWith('image/')) continue
-      const parts = ((f as File & { webkitRelativePath?: string }).webkitRelativePath || '').split('/')
-      const folder = parts.length >= 2 ? parts[parts.length - 2] : '（不在文件夹里）'
       g.set(folder, [...(g.get(folder) ?? []), f])
     }
     setRows((prev) => [...g].map(([folder, fs]) => {
@@ -349,13 +348,36 @@ function BulkUpload({ items, onClose, onDone }: { items: Item[]; onClose: () => 
       return { folder, files: fs, cands, pick: old?.pick ?? cands[0]?.id ?? null, on: old ? old.on : cands.length > 0 }
     }).sort((a, b) => a.folder.localeCompare(b.folder)))
   }
-  const addFolder = (list: FileList | null) => {
-    const add = Array.from(list ?? [])
+  const addAll = (add: { f: File; folder: string }[]) => {
     if (!add.length) return
-    const key = (f: File) => `${(f as File & { webkitRelativePath?: string }).webkitRelativePath}|${f.name}|${f.size}`
+    const key = (x: { f: File; folder: string }) => `${x.folder}|${x.f.name}|${x.f.size}|${x.f.lastModified}`
     const seen = new Set(files.map(key))
-    const all = [...files, ...add.filter((f) => !seen.has(key(f)))]
+    const all = [...files, ...add.filter((x) => !seen.has(key(x)))]
     setFiles(all); build(all)
+  }
+  // 点击选择：浏览器一次只能选一个文件夹（里面可以有很多子文件夹）
+  const addFolder = (list: FileList | null) => {
+    addAll(Array.from(list ?? []).map((f) => {
+      const parts = ((f as File & { webkitRelativePath?: string }).webkitRelativePath || '').split('/')
+      return { f, folder: parts.length >= 2 ? parts[parts.length - 2] : '（不在文件夹里）' }
+    }))
+  }
+  // 拖拽：可以一次把很多个文件夹一起拖进来
+  const onDrop = async (e: React.DragEvent) => {
+    e.preventDefault(); setOver(false)
+    const entries = Array.from(e.dataTransfer.items).map((it) => it.webkitGetAsEntry()).filter(Boolean) as FileSystemEntry[]   // 必须在 await 之前取出
+    const out: { f: File; folder: string }[] = []
+    const readAll = (dir: FileSystemDirectoryEntry) => new Promise<FileSystemEntry[]>((ok) => {
+      const r = dir.createReader(); const acc: FileSystemEntry[] = []
+      const step = () => r.readEntries((es) => { if (!es.length) ok(acc); else { acc.push(...es); step() } }, () => ok(acc))
+      step()
+    })
+    const walk = async (en: FileSystemEntry, parent: string) => {
+      if (en.isFile) { const f = await new Promise<File>((ok, no) => (en as FileSystemFileEntry).file(ok, no)); out.push({ f, folder: parent }) }
+      else if (en.isDirectory) { for (const c of await readAll(en as FileSystemDirectoryEntry)) await walk(c, en.name) }
+    }
+    for (const en of entries) await walk(en, '（不在文件夹里）')
+    addAll(out)
   }
   const set = (i: number, patch: Partial<BRow>) => setRows((p) => p.map((r, k) => (k === i ? { ...r, ...patch } : r)))
   const chosen = rows.filter((r) => r.on && r.pick !== null)
@@ -385,9 +407,10 @@ function BulkUpload({ items, onClose, onDone }: { items: Item[]; onClose: () => 
     <div className="modal-bg" onClick={() => !busy && onClose()}>
       <div className="modal" style={{ width: 860, maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
         <h2>批量上传清洁照片</h2>
-        <p className="muted small">每套房一个文件夹，文件夹名写房源名（如 Haymarket 801）或房源地址，里面放这套房的清洁照片。可以一次选一个装着很多房源文件夹的大文件夹，也可以分几次选。选好后先看匹配结果，确认再提交。</p>
-        <label className="file" style={{ display: 'block', cursor: 'pointer', padding: '18px 14px' }}>
-          📁 点击选择文件夹
+        <p className="muted small">每套房一个文件夹，文件夹名写房源名（如 Haymarket 801）或房源地址，里面放这套房的清洁照片。可以把很多个房源文件夹一起拖进来，或者选一个装着很多房源文件夹的大文件夹。选好后先看匹配结果，确认再提交。</p>
+        <label className={`file${over ? ' over' : ''}`} style={{ display: 'block', cursor: 'pointer', padding: '22px 14px' }}
+          onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={onDrop}>
+          📁 把多个文件夹一起拖到这里；或点击选择一个文件夹（点击一次只能选一个，可以重复选，会累加）
           <input type="file" multiple {...({ webkitdirectory: '', directory: '' } as object)} disabled={busy} onChange={(e) => { addFolder(e.target.files); e.target.value = '' }} />
         </label>
         {rows.length > 0 && (
