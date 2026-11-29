@@ -163,7 +163,7 @@ function OrderView({ id, isClean, onBack, onChanged, wide }: { id: number; isCle
         <span className={chipOf(st)} style={{ marginLeft: 0 }}>{st}</span>
         {d.order.urgent && st !== '已完成' && <p className="warn">{d.order.urgent_text ?? '紧急：请优先安排。'}{isClean && ' 进门发现损坏要马上上报，不要等到清洁结束。'}</p>}
         {d.property.address && <p><b>地址：</b>{d.property.address}</p>}
-        {d.access && <p><b>锁盒：</b>{d.access.lock_location ?? '—'} / {d.access.lock_code ?? '—'}<br /><b>备注：</b>{d.access.notes ?? '—'}</p>}
+        {d.access && <p><b>锁盒：</b>{d.access.lock_location ?? '—'} / {d.access.lock_code ?? '—'}{!isClean && <><br /><b>备注：</b>{d.access.notes ?? '—'}</>}</p>}
         {d.accessHidden && !isClean && st === '已派单' && <p className="muted small">接单后才显示详细地址和进门方式，完成后自动隐藏。</p>}
         {d.order.damage_report && <p className="muted small">已上报损坏：{d.order.damage_report}</p>}
       </section>
