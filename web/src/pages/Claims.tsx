@@ -91,7 +91,7 @@ export default function Claims() {
               <td>{r.occurred_date.slice(5)}</td><td>{r.property?.name}</td><td>{r.guest_name || '—'}</td><td>{r.platform}</td>
               <td style={{ maxWidth: 280 }}>{r.content}</td><td>{r.creator?.name ?? '—'}</td>
               <td>{money(r.claimed_amount)}</td><td><span className={chip(r.status)} style={{ marginLeft: 0 }}>{r.status}</span></td>
-              <td>{PAID.includes(r.status) ? <>{money(r.paid_amount)} <span className="muted small">{r.paid_date?.slice(5)}</span>{r.owner_amount != null && Number(r.owner_amount) !== Number(r.paid_amount) && <div className="muted small">给房东 {money(r.owner_amount)}</div>}</> : '—'}</td>
+              <td>{PAID.includes(r.status) ? <div style={{ whiteSpace: 'nowrap', lineHeight: 1.5 }}><b>{money(r.paid_amount)}</b>{r.paid_date && <div className="muted small">到账 {r.paid_date.slice(5)}</div>}{r.owner_amount != null && Number(r.owner_amount) !== Number(r.paid_amount) && <div className="muted small">给房东 {money(r.owner_amount)}</div>}</div> : '—'}</td>
               <td className="btn-row" style={{ margin: 0 }}>
                 <button className="ghost" onClick={() => setUpd(r)}>更新状态</button>
                 <button className="ghost" onClick={() => makeRepair(r)}>生成维修工单</button>
