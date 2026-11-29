@@ -125,9 +125,9 @@ export default function Orders({ scope = 'other' }: { scope?: 'repair' | 'other'
       {err && <div className="err-box">{err}</div>}
       <div className="table-wrap">
         <table style={{ minWidth: 980 }}>
-          <thead><tr><th>日期</th><th>房源</th>{!isRepair && <th>类型</th>}<th>内容</th><th>{isRepair ? '师傅' : '执行'}</th><th>状态</th><th>费用</th><th>操作</th></tr></thead>
+          <thead><tr><th>日期</th><th>房源</th><th>内容</th><th>{isRepair ? '师傅' : '执行'}</th><th>状态</th><th>费用</th><th>操作</th></tr></thead>
           <tbody>
-            {list.map((o) => <OrderRow key={o.id} o={o} workers={workers} notes={o.reservation_id ? notes[Number(o.reservation_id)] : undefined} onUpdate={update} onRemove={remove} focus={o.id === focusId} hideType={isRepair} />)}
+            {list.map((o) => <OrderRow key={o.id} o={o} workers={workers} notes={o.reservation_id ? notes[Number(o.reservation_id)] : undefined} onUpdate={update} onRemove={remove} focus={o.id === focusId} hideType />)}
           </tbody>
         </table>
         {!list.length && <p className="muted pad">{isRepair ? '没有符合条件的维修单。' : '还没有清洁单。'}</p>}
