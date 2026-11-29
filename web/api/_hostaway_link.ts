@@ -5,7 +5,7 @@ import { hostawayAll, hostawayToken } from './_hostaway.js'
 //   action=list：返回 Hostaway 里还没关联到任何档案的房源，和还没关联 Hostaway 的档案
 //   action=create：Hostaway 里有、系统里没有的房源，直接按 Hostaway 的名字新建一条档案（助理之后在房源档案里分配）
 //   action=link：把某个 Hostaway 房源关联到某个档案，并把之前没归属的订单、评价补上房源
-export default async function handler(req: Req, res: Res) {
+export async function linkHandler(req: Req, res: Res) {
   try {
     const db = adminClient()
     if (!(await requireAdmin(req, res, db))) return
@@ -34,6 +34,7 @@ export default async function handler(req: Req, res: Res) {
       res.status(200).json({ ok: true, warn: a.error?.message || b.error?.message || null })
       return
     }
+    // action=list
     const t = await hostawayToken()
     const listings = await hostawayAll(t, '/listings', 10)
     const { data: props } = await db.from('properties').select('id, name, hostaway_id, legacy')

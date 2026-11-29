@@ -42,7 +42,7 @@ function LinkPanel() {
   const [msg, setMsg] = useState('')
   const load = async () => {
     setBusy(true); setErr(''); setMsg('')
-    const [r, e] = await callApi<{ hostaway: HL[]; unlinked: UP[]; total: number }>('hostaway-link', { action: 'list' })
+    const [r, e] = await callApi<{ hostaway: HL[]; unlinked: UP[]; total: number }>('hostaway-inventory', { action: 'list' })
     setBusy(false)
     if (e || !r) { setErr(e ?? '读取失败'); return }
     setData(r)
@@ -56,7 +56,7 @@ function LinkPanel() {
   const link = async (h: HL) => {
     const pid = pick[h.id]; if (!pid) return
     setSaving(h.id); setErr('')
-    const [r, e] = await callApi<{ ok: boolean; warn?: string | null }>('hostaway-link', { action: 'link', property_id: Number(pid), hostaway_id: h.id })
+    const [r, e] = await callApi<{ ok: boolean; warn?: string | null }>('hostaway-inventory', { action: 'link', property_id: Number(pid), hostaway_id: h.id })
     setSaving(null)
     if (e) { setErr(e); return }
     setMsg(`已配对：${h.internal || h.name}${r?.warn ? `（提示：${r.warn}）` : ''}`)
@@ -64,7 +64,7 @@ function LinkPanel() {
   }
   const create = async (h: HL) => {
     setSaving(h.id); setErr('')
-    const [r, e] = await callApi<{ ok: boolean; warn?: string | null }>('hostaway-link', { action: 'create', hostaway_id: h.id, name: (h.internal || h.name).trim(), address: h.address ?? '' })
+    const [r, e] = await callApi<{ ok: boolean; warn?: string | null }>('hostaway-inventory', { action: 'create', hostaway_id: h.id, name: (h.internal || h.name).trim(), address: h.address ?? '' })
     setSaving(null)
     if (e) { setErr(e); return }
     setMsg(`已新建档案：${h.internal || h.name}（记得到“房源档案”里分配助理、补全资料）${r?.warn ? `（提示：${r.warn}）` : ''}`)

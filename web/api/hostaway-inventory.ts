@@ -1,5 +1,6 @@
 import { adminClient, requireAdmin, type Req, type Res } from './_lib.js'
 import { hostawayToken, hostawayGet } from './_hostaway.js'
+import { linkHandler } from './_hostaway_link.js'
 
 // 字段盘点：看你这个 Hostaway 账号实际返回了哪些字段、每个字段有多少房源/订单填了值。
 // 姓名、联系方式、密码、评价正文等敏感内容一律不返回，只返回字段名、有值的数量和无害的示例。
@@ -46,6 +47,8 @@ function linkPaths(rows: any[]) {
 }
 
 export default async function handler(req: Req, res: Res) {
+  // 房源配对（list / link / create）也走这个接口：Vercel 函数数量有上限，合并在一起
+  if (['list', 'link', 'create'].includes(req.body?.action)) return linkHandler(req, res)
   try {
     const db = adminClient()
     if (!(await requireAdmin(req, res, db))) return
