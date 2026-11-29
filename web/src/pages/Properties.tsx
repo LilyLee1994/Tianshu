@@ -293,13 +293,31 @@ function Detail({ row: r, canEdit, isAdmin, onEdit, onChanged }: { row: Row; can
   const [delSure, setDelSure] = useState(false)
   const [delBusy, setDelBusy] = useState(false)
   const [delErr, setDelErr] = useState('')
+  const [delBlock, setDelBlock] = useState<string[]>([])   // 挡住删除的关联记录，如「工单 3 条」
+  const TBL: Record<string, string> = { work_orders: '工单', reservations: '订单', reviews: '评价', claims: '索赔', ledger: '款项', owner_statements: '房东结算', calendar_snapshots: '日历快照' }
   const doDelete = async () => {
-    setDelBusy(true); setDelErr('')
+    setDelBusy(true); setDelErr(''); setDelBlock([])
     const { error, count } = await supabase.from('properties').delete({ count: 'exact' }).eq('id', r.id)
+    if (error) {
+      if (error.code === '23503') {
+        const t = /on table "([^"]+)"\s*$/.exec(error.message)?.[1] ?? /table "([^"]+)"/.exec(error.details ?? '')?.[1]
+        let n = ''
+        if (t) { const c = await supabase.from(t).select('*', { count: 'exact', head: true }).eq('property_id', r.id); if (c.count !== null) n = ` ${c.count} 条` }
+        setDelBlock([`${t ? (TBL[t] ?? t) : '关联记录'}${n}`])
+        setDelErr('这套房名下还有记录，不能直接删除（可能是已取消、已完成的旧记录，页面上看不到）。')
+      } else setDelErr(`删除失败：${error.message}`)
+      setDelBusy(false); return
+    }
     setDelBusy(false)
-    if (error) { setDelErr(error.code === '23503' ? '这套房还有订单、工单、款项、索赔等记录，不能直接删除。如果是重复的房源，请先用“合并重复房源”。' : `删除失败：${error.message}`); return }
     if (!count) { setDelErr('没有删除成功（可能没有权限）。'); return }
     setDelSure(false); onChanged()
+  }
+  const doForce = async () => {
+    setDelBusy(true); setDelErr('')
+    const { error } = await supabase.rpc('delete_property_with_data', { p_id: r.id })
+    setDelBusy(false)
+    if (error) { setDelErr(/schema cache|does not exist/i.test(error.message) ? '还没有执行迁移 082，请先在 Supabase 里运行。' : `删除失败：${error.message}`); return }
+    setDelSure(false); setDelBlock([]); onChanged()
   }
   const d = r.property_details, c = r.property_contracts, st = statusOf(c, r.legacy)
   return (
@@ -307,7 +325,7 @@ function Detail({ row: r, canEdit, isAdmin, onEdit, onChanged }: { row: Row; can
       <div className="title-row">
         <h2>{r.name} <span className={statusClass(st)}>{st}</span> <span className={d?.self_operated ? 'chip amber' : 'chip'}>{d?.self_operated ? '自营' : '房东托管'}</span></h2>
         <span className="btn-row" style={{ margin: 0 }}>{!onb && <><button className="ghost" onClick={() => nav(`/reviews?property=${r.id}`)}>差评</button><button className="ghost" onClick={() => nav(`/claims?property=${r.id}`)}>索赔</button></>}{canEdit && !onb && <button className="ghost" onClick={() => { setFundMsg(''); setAddFund(true) }}>新增款项</button>}{canEdit && <button className="ghost" onClick={onEdit}>编辑</button>}{isAdmin && <ProfitButton propertyId={r.id} name={r.name} />}{isAdmin && <button className="ghost" onClick={() => setHist(true)}>修改记录</button>}{isAdmin && <button className="ghost" style={{ color: '#b3261e', borderColor: '#e8b9b5' }} onClick={() => { setDelErr(''); setDelSure(true) }}>删除房源</button>}</span>
-      {delSure && <div className="err-box" style={{ marginBottom: 12 }}><b>确认删除「{r.name}」？</b> 删除后不能恢复。这套房还有订单、工单、款项、索赔等记录时会删不掉；如果只是重复的房源，请改用“同步数据检查”里的“合并重复房源”。<div className="btn-row" style={{ marginTop: 8 }}><button className="primary small-btn" style={{ background: '#b3261e', borderColor: '#b3261e' }} disabled={delBusy} onClick={doDelete}>{delBusy ? '删除中…' : '确认删除'}</button><button className="ghost" onClick={() => setDelSure(false)}>取消</button></div>{delErr && <p className="error" style={{ margin: '8px 0 0' }}>{delErr}</p>}</div>}
+      {delSure && <div className="err-box" style={{ marginBottom: 12 }}><b>确认删除「{r.name}」？</b> 删除后不能恢复。如果只是重复的房源，请改用“同步数据检查”里的“合并重复房源”。<div className="btn-row" style={{ marginTop: 8 }}><button className="primary small-btn" style={{ background: '#b3261e', borderColor: '#b3261e' }} disabled={delBusy} onClick={doDelete}>{delBusy ? '删除中…' : '确认删除'}</button><button className="ghost" onClick={() => setDelSure(false)}>取消</button></div>{delErr && <p className="error" style={{ margin: '8px 0 0' }}>{delErr}{delBlock.length > 0 && <> 挡住的是：<b>{delBlock.join('、')}</b>。</>}</p>}{delBlock.length > 0 && <div style={{ marginTop: 8 }}><p className="small" style={{ margin: '0 0 6px' }}>如果这是测试房源或误建的房源，可以连同它名下所有订单、工单、款项、索赔等记录一起删除，<b>不能恢复</b>。</p><button className="primary small-btn" style={{ background: '#7a1610', borderColor: '#7a1610' }} disabled={delBusy} onClick={doForce}>{delBusy ? '删除中…' : '连同这些记录一起删除'}</button></div>}</div>}
       </div>
       <dl>
         <dt>地址</dt><dd>{dash(r.address)}</dd>
