@@ -31,6 +31,16 @@ export default function Dashboard() {
   useEffect(() => { loadRun() }, [])
   const syncNow = () => startSync(loadRun)
   const [todos, setTodos] = useState<Todo[]>([])
+  // 管理员等非助理角色：待办卡片上标出负责这套房的助理（按房源名匹配，取最长匹配）
+  const [owners, setOwners] = useState<{ name: string; who: string }[]>([])
+  useEffect(() => {
+    if (!profile || profile.role === 'assistant') return
+    supabase.from('properties').select('name, assistant:profiles!assistant_id(name)').not('assistant_id', 'is', null).limit(2000).then(({ data }) => {
+      const rows = (data ?? []) as unknown as { name: string; assistant: { name: string } | { name: string }[] | null }[]
+      setOwners(rows.map((r) => ({ name: r.name, who: (Array.isArray(r.assistant) ? r.assistant[0]?.name : r.assistant?.name) ?? '' })).filter((r) => r.name && r.who).sort((a, b) => b.name.length - a.name.length))
+    })
+  }, [profile?.id, profile?.role])
+  const whoOf = (text: string) => owners.find((o) => text.includes(o.name))?.who
   const { tasks, people, err: taskErr, setErr: setTaskErr, load: loadTasks } = useTasks()
   const [stats, setStats] = useState({ pending: 0, doing: 0, incomplete: 0 })
   const [loading, setLoading] = useState(true)
@@ -229,6 +239,7 @@ export default function Dashboard() {
             <button key={`s${k}${i}`} className={`note ${t.lv}`} onClick={() => nav(t.to)}>
               <span className="note-tag">{t.tag}</span>
               <span className="note-text">{t.text}</span>
+              {whoOf(t.text) && <span className="note-who">负责助理：{whoOf(t.text)}</span>}
             </button>
           )),
           ...tasks.filter((t) => taskLevel(t) === k).sort((a, b) => a.due_at.localeCompare(b.due_at)).map((t) => <TaskNote key={`t${t.id}`} t={t} onChanged={loadTasks} onErr={setTaskErr} />),
