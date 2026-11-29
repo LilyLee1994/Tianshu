@@ -371,3 +371,6 @@ select:disabled { cursor: not-allowed; opacity: .6; }
 .task-actions select { background-position: right 9px center; background-size: 12px; padding-right: 26px; }
 option { font: inherit; color: #24332d; }
 :is(.table-wrap, .ob-body, .money-wrap) td select:not([multiple]) { padding-right: 32px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2386a395' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 14px; }
+/* 来源标记：是跳转链接，不是操作按钮 */
+.src-link { color: var(--brand); font-size: 13px; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.src-link:hover { text-decoration: underline; }
