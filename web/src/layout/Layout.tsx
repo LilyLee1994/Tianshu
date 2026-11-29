@@ -15,7 +15,7 @@ export const NAV: { to: string; label: string; roles: Role[] }[] = [
   { to: '/claims', label: '索赔', roles: NO_FIN },
   { to: '/reviews', label: '差评', roles: NO_FIN },
   { to: '/fees', label: '清洁费', roles: ['admin'] },
-  { to: '/contracts', label: '合同财务', roles: NO_FIN },
+  { to: '/contracts', label: '合同财务', roles: ['admin', 'ops'] },   // 助理不看
   { to: '/shifts', label: '排班', roles: NO_FIN },
   { to: '/statements', label: '房东结算', roles: ALL },
   { to: '/company', label: '公司款项', roles: ALL },
