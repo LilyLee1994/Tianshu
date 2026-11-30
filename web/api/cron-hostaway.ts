@@ -42,12 +42,13 @@ async function linkListings(db: ReturnType<typeof adminClient>, t: string) {
   const byName = new Map((props ?? []).filter((p) => !p.hostaway_id).map((p) => [String(p.name).trim().toLowerCase(), p.id as number]))
   let linked = 0
   const unmatched: string[] = []
+  const unmatchedItems: { id: number; name: string }[] = []   // 带 ID，首页提醒按它实时核对（配对/新建/忽略之后马上消失）
   for (const l of listings) {
     const hid = Number(l.id)
     if (!hid || known.has(hid)) continue
     const names = [l.internalListingName, l.name, l.externalListingName].map((x) => String(x ?? '').trim().toLowerCase()).filter(Boolean)
     const pid = names.map((n) => byName.get(n)).find((x) => x !== undefined)
-    if (pid === undefined) { unmatched.push(String(l.internalListingName ?? l.name ?? hid)); continue }
+    if (pid === undefined) { unmatched.push(String(l.internalListingName ?? l.name ?? hid)); unmatchedItems.push({ id: hid, name: String(l.internalListingName ?? l.name ?? hid) }); continue }
     const { error } = await db.from('properties').update({ hostaway_id: hid, hostaway_synced_at: new Date().toISOString() }).eq('id', pid)
     if (error) { unmatched.push(`${l.internalListingName ?? hid}（${error.message}）`); continue }
     byName.forEach((v, k) => { if (v === pid) byName.delete(k) })
@@ -55,7 +56,7 @@ async function linkListings(db: ReturnType<typeof adminClient>, t: string) {
     await db.from('reviews').update({ property_id: pid }).eq('listing_id', hid).is('property_id', null)
     linked++
   }
-  return { listingsLinked: linked, unmatchedListings: unmatched.slice(0, 40), unmatchedCount: unmatched.length }
+  return { listingsLinked: linked, unmatchedListings: unmatched.slice(0, 40), unmatchedItems: unmatchedItems.slice(0, 80), unmatchedCount: unmatched.length }
 }
 
 // 每天北京时间下午 3 点（悉尼傍晚 6 点）生成“明天退房”的清洁单：先单独拉一遍明天退房、明天和后天入住的订单

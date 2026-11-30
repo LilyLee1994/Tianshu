@@ -66,6 +66,24 @@ export default function Dashboard() {
     setTodos((cur) => cur.filter((x) => x.key !== key))
     setLeaving((x) => { const n = new Set(x); n.delete(key); return n })
   }
+  // “Hostaway 房源没对上”：同步记录里是同步那一刻的结果，这里再按现在的关联情况实时核对一遍
+  const [unmatched, setUnmatched] = useState<string[] | null>(null)
+  useEffect(() => {
+    if (profile?.role !== 'admin') return
+    const c = (run?.summary as { counts?: { unmatchedItems?: { id: number; name: string }[]; unmatchedListings?: string[]; unmatchedCount?: number } } | null)?.counts
+    if (!c || !Number(c.unmatchedCount)) { setUnmatched([]); return }
+    Promise.all([
+      supabase.from('properties').select('name, hostaway_id').limit(3000),
+      supabase.from('property_listings').select('hostaway_id'),
+    ]).then(([p, pl]) => {
+      const ids = new Set<number>([...(p.data ?? []).filter((x) => x.hostaway_id).map((x) => Number(x.hostaway_id)), ...(pl.error ? [] : (pl.data ?? [])).map((x) => Number(x.hostaway_id))])
+      const names = new Set((p.data ?? []).map((x) => String(x.name).trim().toLowerCase()))
+      const items = c.unmatchedItems ?? (c.unmatchedListings ?? []).map((n) => ({ id: 0, name: n }))
+      const left = items.filter((x) => (x.id ? !ids.has(x.id) : !names.has(x.name.trim().toLowerCase()))).map((x) => x.name)
+      const extra = Math.max(0, Number(c.unmatchedCount) - items.length)   // 记录里只存了前几十套，超出的按原数量算
+      setUnmatched([...left, ...Array(extra).fill('')])
+    })
+  }, [run, profile?.role])
   const [owners, setOwners] = useState<{ name: string; who: string }[]>([])
   useEffect(() => {
     if (!profile || profile.role === 'assistant') return
@@ -287,10 +305,10 @@ export default function Dashboard() {
           )),
           ...tasks.filter((t) => taskLevel(t) === k).sort((a, b) => a.due_at.localeCompare(b.due_at)).map((t) => <TaskNote key={`t${t.id}`} t={t} onChanged={loadTasks} onErr={setTaskErr} />),
         ])}
-        {profile?.role === 'admin' && Number(run?.summary?.counts && (run.summary as { counts?: Record<string, unknown> }).counts?.unmatchedCount) > 0 && (
-          <button className="note orange" onClick={() => nav('/properties')}>
+        {profile?.role === 'admin' && unmatched && unmatched.length > 0 && (
+          <button className="note orange" onClick={() => nav('/data')}>
             <span className="note-tag">Hostaway 房源没对上</span>
-            <span className="note-text">Hostaway 里有 {String((run!.summary as { counts: Record<string, unknown> }).counts.unmatchedCount)} 套房在系统里找不到：{((run!.summary as { counts: { unmatchedListings?: string[] } }).counts.unmatchedListings ?? []).slice(0, 6).join('、')}。请在房源档案填 Hostaway 房源 ID，或点“从 Hostaway 同步”新建。</span>
+            <span className="note-text">Hostaway 里有 {unmatched.length} 套房在系统里找不到：{unmatched.filter(Boolean).slice(0, 6).join('、')}{unmatched.length > 6 ? ' 等' : ''}。点这里到“同步数据检查”里配对、新建或忽略。</span>
           </button>
         )}
         {!todos.length && !tasks.length && <p className="muted">暂时没有要处理的。</p>}
