@@ -38,7 +38,7 @@ export default function HandoverCard({ propertyId, assistantId }: { propertyId: 
       if (!badOne(x.channel_name, Number(x.rating))) continue
       const a = acts.get(x.id)
       const st = a?.status ?? '待处理'
-      const follow = st === '已申诉' || (st === '赔偿客人' && a?.result === '等待客人删评')
+      const follow = (st === '已申诉' && a?.result !== '申诉成功' && a?.result !== '申诉失败') || (st === '赔偿客人' && a?.result === '等待客人删评')
       if (st === '待处理' || follow) out.push({ key: `r${x.id}`, tag: `差评 · ${follow ? '跟进中' : '待处理'}`, text: `${x.channel_name} ${x.reviewed_at.slice(0, 10)}` })
     }
     for (const x of (rs.data ?? []) as { id: number; guest_name: string | null; arrival_date: string; comment: string | null; gnote: string | null }[]) {

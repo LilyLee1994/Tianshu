@@ -103,7 +103,7 @@ export default function Reviews() {
                 <td>{r.reviewed_at.slice(0, 10)}</td><td style={{ maxWidth: 360 }}>{r.text ? r.text.slice(0, 160) : <span className="muted">没有文字评价</span>}</td>
                 {(() => { const a = acts.get(r.id); const st = a?.status ?? '待处理'
                   return <>
-                    <td><span className={st === '待处理' ? 'chip amber' : 'chip green'} style={{ marginLeft: 0 }}>{st}</span>{st === '赔偿客人' && <div className="muted small" style={{ marginTop: 6, lineHeight: 1.6, whiteSpace: 'nowrap' }}><div>赔偿 {money(a?.comp_amount)}</div><div>{a?.payer}出</div>{a?.result && <div>{a.result}</div>}</div>}</td>
+                    <td><span className={st === '待处理' ? 'chip amber' : 'chip green'} style={{ marginLeft: 0 }}>{st}</span>{st === '已申诉' && (() => { const rs = a?.result ?? '申诉中'; return <div style={{ marginTop: 6 }}><span className={rs === '申诉成功' ? 'chip green' : rs === '申诉失败' ? 'chip gray' : 'chip amber'} style={{ marginLeft: 0 }}>{rs}</span></div> })()}{st === '赔偿客人' && <div className="muted small" style={{ marginTop: 6, lineHeight: 1.6, whiteSpace: 'nowrap' }}><div>赔偿 {money(a?.comp_amount)}</div><div>{a?.payer}出</div>{a?.result && <div>{a.result}</div>}</div>}</td>
                     <td><button className="ghost" onClick={() => setHandling(r)}>处理</button></td>
                   </> })()}
               </tr>
@@ -135,6 +135,7 @@ function HandleModal({ rev, act, name, onClose, onSaved }: { rev: Rev; act?: Act
   const [amt, setAmt] = useState(act?.comp_amount != null ? String(act.comp_amount) : '')
   const [payer, setPayer] = useState(act?.payer ?? '公司')
   const [result, setResult] = useState(act?.result ?? '等待客人删评')
+  const [appeal, setAppeal] = useState(act?.status === '已申诉' && act?.result ? act.result : '申诉中')
   const [note, setNote] = useState(act?.note ?? '')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -143,7 +144,7 @@ function HandleModal({ rev, act, name, onClose, onSaved }: { rev: Rev; act?: Act
     if (comp && (amt.trim() === '' || Number.isNaN(Number(amt)))) { setErr('赔偿客人要填金额。'); return }
     setBusy(true); setErr('')
     const { error } = await supabase.from('review_actions').upsert({
-      review_id: rev.id, status: st, comp_amount: comp ? Number(amt) : null, payer: comp ? payer : null, result: comp ? result : null,
+      review_id: rev.id, status: st, comp_amount: comp ? Number(amt) : null, payer: comp ? payer : null, result: comp ? result : st === '已申诉' ? appeal : null,
       note: note.trim() || null, handled_date: st === '待处理' ? null : act?.handled_date ?? today(), updated_at: new Date().toISOString(),
     }, { onConflict: 'review_id' })
     setBusy(false)
@@ -160,6 +161,7 @@ function HandleModal({ rev, act, name, onClose, onSaved }: { rev: Rev; act?: Act
             <option value="赔偿客人">赔偿客人，请他删评</option><option value="无需处理">无需处理</option>
           </select>
         </label>
+        {st === '已申诉' && <label>申诉结果<select value={appeal} onChange={(e) => setAppeal(e.target.value)}><option>申诉中</option><option>申诉成功</option><option>申诉失败</option></select></label>}
         {comp && <>
           <label>赔偿金额（$）<input value={amt} onChange={(e) => setAmt(e.target.value)} /></label>
           <label>费用谁出<select value={payer} onChange={(e) => setPayer(e.target.value)}><option>公司</option><option>房东</option></select></label>
