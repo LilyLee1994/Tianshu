@@ -1,0 +1,16 @@
+# 临时单提醒：每 20 分钟叫一次 /api/cron-hostaway?mode=recent
+# （Vercel 免费版的定时任务一天只能跑一次，所以用 GitHub 的定时任务来触发。）
+# 需要在仓库 Settings → Secrets and variables → Actions 里添加 CRON_SECRET（和 Vercel 里的 CRON_SECRET 同一个值）。
+name: recent-bookings
+on:
+  schedule:
+    - cron: '*/20 20-23,0-11 * * *'   # UTC，对应悉尼白天
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检查今明两天入住的新订单
+        run: |
+          code=$(curl -s -o out.txt -w '%{http_code}' --max-time 55 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "https://tianshu-five.vercel.app/api/cron-hostaway?mode=recent")
+          cat out.txt; echo; test "$code" = "200"
