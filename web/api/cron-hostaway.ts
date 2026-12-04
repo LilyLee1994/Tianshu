@@ -1,5 +1,6 @@
 import { adminClient, authenticate, sydneyToday, type Req, type Res } from './_lib.js'
 import { hostawayAll, hostawayGet, hostawayToken, extraListings } from './_hostaway.js'
+import { notifyGroup } from './_notify.js'
 
 // Hostaway 每日同步。一次调用最多跑约 45 秒，做不完就把进度存进数据库，下次调用接着做：
 //   阶段：订单 → 自动派清洁 → 评价 → 日历快照（每个房源未来 180 天，逐个房源）
@@ -77,6 +78,43 @@ async function cleaningRun(db: ReturnType<typeof adminClient>) {
   return { date: tomorrow, reservationsRefreshed: rows.length, cleaning }
 }
 
+// 临时单提醒：今天、明天入住的订单里，出现了系统之前没有的新订单（当天或临近才订进来），
+// 立刻记一条“临时单”提醒（首页待办 + 订单异常页），并发到企业微信助理群。每 20 分钟跑一次，只拉今明两天入住的订单，很快。
+// 同时补生成“明天退房”的清洁单，免得下午 3 点那次生成之后才订进来的单子漏掉清洁。
+async function recentRun(db: ReturnType<typeof adminClient>) {
+  const today = sydneyToday(), tomorrow = addDays(today, 1)
+  const t = await hostawayToken()
+  const { data: props } = await db.from('properties').select('id, name, hostaway_id, assistant:profiles!assistant_id(name)').not('hostaway_id', 'is', null)
+  const byHost = new Map((props ?? []).map((p) => [Number(p.hostaway_id), p.id as number]))
+  ;(await extraListings(db)).map.forEach((pid, hid) => { if (!byHost.has(hid)) byHost.set(hid, pid) })
+  const list = await hostawayAll(t, `/reservations?arrivalStartDate=${today}&arrivalEndDate=${tomorrow}`, 10)
+  const rows = [...new Map(list.map((r) => resvRow(r, byHost)).filter((r) => r.id).map((r) => [r.id, r])).values()]
+  const ids = rows.map((r) => r.id)
+  const { data: had } = ids.length ? await db.from('reservations').select('id').in('id', ids) : { data: [] as { id: number }[] }
+  const known = new Set((had ?? []).map((x) => Number(x.id)))
+  for (let i = 0; i < rows.length; i += 200) await db.from('reservations').upsert(rows.slice(i, i + 200), { onConflict: 'id' })
+  const stopSet = await stoppedIds(db)
+  const nameOf = new Map((props ?? []).map((p) => [p.id as number, { name: String(p.name), who: (Array.isArray(p.assistant) ? p.assistant[0]?.name : (p.assistant as { name?: string } | null)?.name) ?? '' }]))
+  const fresh = rows.filter((r) => r.property_id && !known.has(r.id) && active(r.status) && !stopSet.has(r.property_id) && (!r.reserved_at || String(r.reserved_at).slice(0, 10) >= addDays(today, -1)))
+  let notified = 0
+  if (fresh.length) {
+    const out = fresh.map((r) => {
+      const n = nameOf.get(r.property_id as number)
+      return { reservation_id: r.id, kind: '临时单', property_id: r.property_id as number, detail: `${r.arrival_date === today ? '今天' : '明天'}入住（${r.arrival_date}～${r.departure_date}，${r.nights ?? '?'} 晚，${r.channel_name ?? ''}${r.guest_name ? ` · ${r.guest_name}` : ''}），${n?.name ?? ''} 临时订进来，请确认清洁和接待安排` }
+    })
+    const { data: ins, error } = await db.from('order_alerts').upsert(out, { onConflict: 'reservation_id,kind', ignoreDuplicates: true }).select('reservation_id')
+    if (error) return { error: error.message }
+    const added = new Set((ins ?? []).map((x) => Number(x.reservation_id)))
+    const lines = fresh.filter((r) => added.has(r.id)).map((r) => {
+      const n = nameOf.get(r.property_id as number)
+      return `> ${n?.name ?? ''}${n?.who ? `（${n.who}）` : ''}：${r.arrival_date === today ? '**今天**' : '明天'}入住，${r.arrival_date}～${r.departure_date}，${r.nights ?? '?'} 晚，${r.channel_name ?? ''}`
+    })
+    if (lines.length) { const r = await notifyGroup(db, 'assistant', `临时单提醒（${lines.length} 单）`, ['今明两天入住的新订单，请确认清洁和接待：', ...lines]); if (r.ok) notified = lines.length }
+  }
+  const cleaning = await autoCleaning(db, today)
+  return { date: today, fetched: rows.length, newLastMinute: fresh.length, notified, cleaning }
+}
+
 export default async function handler(req: Req, res: Res) {
   const db = adminClient()
   const h = req.headers.authorization
@@ -86,6 +124,11 @@ export default async function handler(req: Req, res: Res) {
     const c = await authenticate(req, res, db)
     if (!c) return
     if (c.role !== 'admin') return res.status(403).json({ error: '只有管理员可以手动同步。' })
+  }
+
+  if ((req.query?.mode ?? req.body?.mode) === 'recent') {
+    try { return res.status(200).json({ done: true, ...(await recentRun(db)) }) }
+    catch (e) { return res.status(500).json({ error: (e as Error).message }) }
   }
 
   if ((req.query?.mode ?? req.body?.mode) === 'cleaning') {
