@@ -48,6 +48,7 @@ export default function Properties() {
   const isAssistant = profile?.role === 'assistant'
   const isOnb = profile?.role === 'onboarding'   // 上线专员：能新增、编辑所有房源
   const [rows, setRows] = useState<Row[]>([])
+  const [extras, setExtras] = useState<Record<number, { hostaway_id: number; name: string | null; airbnb_url: string | null; booking_url: string | null }[]>>({})   // 一套房的其他 listing
   const [assistants, setAssistants] = useState<Assistant[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
@@ -72,6 +73,10 @@ export default function Properties() {
     if (p.error) setErr(p.error.message)
     else setRows(p.data as unknown as Row[])
     if (a.data) setAssistants(a.data as Assistant[])
+    const ex = await supabase.from('property_listings').select('hostaway_id, property_id, name, airbnb_url, booking_url').not('property_id', 'is', null).limit(2000)
+    const m: typeof extras = {}
+    if (!ex.error) for (const x of ex.data ?? []) (m[x.property_id as number] ??= []).push(x as never)
+    setExtras(m)
     setLoading(false)
   }, [])
   useEffect(() => { load() }, [load])
@@ -157,7 +162,7 @@ export default function Properties() {
           </div>
           {cur && (editing
             ? <EditForm key={cur.id} row={cur} isAdmin={isAdmin || isOnb} assistants={assistants} onCancel={() => setEditing(false)} onSaved={() => afterSave('已保存。')} />
-            : <Detail row={cur} canEdit={canEdit} isAdmin={isAdmin} onEdit={() => { setEditing(true); setMsg('') }} onChanged={load} />)}
+            : <Detail row={cur} extras={extras[cur.id] ?? []} canEdit={canEdit} isAdmin={isAdmin} onEdit={() => { setEditing(true); setMsg('') }} onChanged={load} />)}
         </div>
       )}
 
@@ -276,7 +281,7 @@ function AccountEditModal({ a, old, found, propertyId, onClose, onSaved }: {
   )
 }
 
-function Detail({ row: r, canEdit, isAdmin, onEdit, onChanged }: { row: Row; canEdit: boolean; isAdmin: boolean; onEdit: () => void; onChanged: () => void }) {
+function Detail({ row: r, extras, canEdit, isAdmin, onEdit, onChanged }: { row: Row; extras: { hostaway_id: number; name: string | null; airbnb_url: string | null; booking_url: string | null }[]; canEdit: boolean; isAdmin: boolean; onEdit: () => void; onChanged: () => void }) {
   const [hist, setHist] = useState(false)
   const [addFund, setAddFund] = useState(false)
   const [fundMsg, setFundMsg] = useState('')
@@ -353,6 +358,20 @@ function Detail({ row: r, canEdit, isAdmin, onEdit, onChanged }: { row: Row; can
         <div className="plat"><b>Airbnb</b>{r.airbnb_url ? <a href={r.airbnb_url.startsWith('http') ? r.airbnb_url : `https://${r.airbnb_url}`} target="_blank" rel="noreferrer">打开房源页</a> : <span className="muted">还没填链接</span>}<span className="muted small">{ratingText('Airbnb', true)}</span></div>
         <div className="plat"><b>Booking</b>{r.booking_url ? <a href={r.booking_url.startsWith('http') ? r.booking_url : `https://${r.booking_url}`} target="_blank" rel="noreferrer">打开房源页</a> : <span className="muted">还没填链接</span>}<span className="muted small">{ratingText('Booking.com', false)}</span></div>
       </div>
+      {extras.length > 0 && (
+        <div className="plats">
+          {extras.map((x) => {
+            const href = (u: string) => (u.startsWith('http') ? u : `https://${u}`)
+            return (
+              <div className="plat" key={x.hostaway_id}>
+                <b>另一个 listing</b><span className="small">{x.name || `Hostaway ${x.hostaway_id}`}</span>
+                {x.airbnb_url ? <a href={href(x.airbnb_url)} target="_blank" rel="noreferrer">Airbnb 房源页</a> : <span className="muted small">Airbnb 链接待同步</span>}
+                {x.booking_url && <a href={href(x.booking_url)} target="_blank" rel="noreferrer">Booking 房源页</a>}
+              </div>
+            )
+          })}
+        </div>
+      )}
       <HandoverCard propertyId={r.id} assistantId={r.assistant_id} />
       {(r.airbnb_account || canEdit) && <AccountBlock a={r.airbnb_account} old={r.account_info?.old_accounts ?? []} propertyId={r.id} canEdit={canEdit} onChanged={onChanged} />}
       {fundMsg && <p className="ok small">{fundMsg}</p>}

@@ -1,5 +1,5 @@
 import { adminClient, requireAdmin, type Req, type Res } from './_lib.js'
-import { extraListings } from './_hostaway.js'
+import { extraListings, findLinks } from './_hostaway.js'
 
 // 从 Hostaway 拉取房源，写入 properties / property_details。
 // 只更新来自 Hostaway 的字段；人工填的合同、主责助理不动；WiFi 和锁盒密码只在库里是空的时才填。
@@ -34,29 +34,6 @@ async function allListings(t: string): Promise<any[]> {
 const str = (v: unknown) => (v === null || v === undefined || String(v).trim() === '' ? null : String(v).trim())
 const int = (v: unknown) => (v === null || v === undefined || Number.isNaN(Number(v)) ? null : Math.round(Number(v)))
 
-// 在房源数据里找 Airbnb / Booking 链接（字段名不固定，所以把所有文字字段扫一遍）
-function findLinks(l: Record<string, unknown>) {
-  let airbnb: string | null = null, booking: string | null = null
-  const walk = (v: unknown, depth: number) => {
-    if (depth > 4 || v === null || v === undefined) return
-    if (typeof v === 'string') {
-      const m = v.match(/https?:\/\/[^\s"']+/)
-      const u = m?.[0]
-      if (!u) return
-      if (!airbnb && /airbnb\.[a-z.]+\/rooms\/\d+/i.test(u)) airbnb = u.split('?')[0]
-      if (!booking && /booking\.com\/hotel\//i.test(u)) booking = u.split('?')[0]
-    } else if (Array.isArray(v)) v.forEach((x) => walk(x, depth + 1))
-    else if (typeof v === 'object') Object.values(v as object).forEach((x) => walk(x, depth + 1))
-  }
-  walk(l, 0)
-  if (!airbnb) {
-    for (const [k, v] of Object.entries(l)) {
-      if (/airbnb/i.test(k) && /id$/i.test(k) && /^\d{6,}$/.test(String(v ?? ''))) { airbnb = `https://www.airbnb.com/rooms/${v}`; break }
-    }
-  }
-  return { airbnb, booking }
-}
-
 export default async function handler(req: Req, res: Res) {
   try {
     const db = adminClient()
@@ -75,6 +52,10 @@ export default async function handler(req: Req, res: Res) {
       const hid = Number(l.id)
       const name = str(l.internalListingName) ?? str(l.name) ?? str(l.externalListingName)
       if (!hid || !name) { skipped.push(`id=${l.id}（没有名称）`); continue }
+      if (exl.map.has(hid) && !exl.ignored.has(hid)) {   // 同一套房的其他 listing：只记下它自己的平台链接，方便在档案里显示
+        const lk = findLinks(l)
+        if (lk.airbnb || lk.booking) await db.from('property_listings').update({ airbnb_url: lk.airbnb, booking_url: lk.booking, name: str(l.name) ?? str(l.internalListingName) }).eq('hostaway_id', hid)
+      }
       if (exl.map.has(hid) || exl.ignored.has(hid)) continue // 同一套房的其他 listing / 已忽略的，不新建也不覆盖主 listing
       const address = str(l.address) ?? (([str(l.street), str(l.city), str(l.state)].filter(Boolean).join(', ')) || null)
       const region = str(l.city)

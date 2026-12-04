@@ -51,3 +51,27 @@ export async function extraListings(db: any): Promise<{ map: Map<number, number>
   for (const r of data ?? []) { if (r.property_id) map.set(Number(r.hostaway_id), Number(r.property_id)); else ignored.add(Number(r.hostaway_id)) }
   return { map, ignored }
 }
+
+// 在房源数据里找 Airbnb / Booking 链接（字段名不固定，所以把所有文字字段扫一遍）
+export function findLinks(l: Record<string, unknown>) {
+  let airbnb: string | null = null, booking: string | null = null
+  const walk = (v: unknown, depth: number) => {
+    if (depth > 4 || v === null || v === undefined) return
+    if (typeof v === 'string') {
+      const m = v.match(/https?:\/\/[^\s"']+/)
+      const u = m?.[0]
+      if (!u) return
+      if (!airbnb && /airbnb\.[a-z.]+\/rooms\/\d+/i.test(u)) airbnb = u.split('?')[0]
+      if (!booking && /booking\.com\/hotel\//i.test(u)) booking = u.split('?')[0]
+    } else if (Array.isArray(v)) v.forEach((x) => walk(x, depth + 1))
+    else if (typeof v === 'object') Object.values(v as object).forEach((x) => walk(x, depth + 1))
+  }
+  walk(l, 0)
+  if (!airbnb) {
+    for (const [k, v] of Object.entries(l)) {
+      if (/airbnb/i.test(k) && /id$/i.test(k) && /^\d{6,}$/.test(String(v ?? ''))) { airbnb = `https://www.airbnb.com/rooms/${v}`; break }
+    }
+  }
+  return { airbnb, booking }
+}
+

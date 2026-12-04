@@ -1,5 +1,5 @@
 import { adminClient, requireAdmin, type Req, type Res } from './_lib.js'
-import { hostawayAll, hostawayToken, extraListings } from './_hostaway.js'
+import { hostawayAll, hostawayGet, hostawayToken, extraListings, findLinks } from './_hostaway.js'
 
 // Hostaway 房源 ↔ 房源档案 手动配对（管理员）
 //   action=list：返回 Hostaway 里还没关联到任何档案的房源，和还没关联 Hostaway 的档案
@@ -27,7 +27,14 @@ export async function linkHandler(req: Req, res: Res) {
       if (!pid || !hid) { res.status(400).json({ error: '缺少房源或 Hostaway ID' }); return }
       const { data: used } = await db.from('properties').select('id, name').eq('hostaway_id', hid).limit(1)
       if (used?.length) { res.status(400).json({ error: `这个 Hostaway 房源已经是「${used[0].name}」的主 listing` }); return }
-      const { error } = await db.from('property_listings').upsert({ hostaway_id: hid, property_id: pid }, { onConflict: 'hostaway_id' })
+      let extra: Record<string, unknown> = {}
+      try {   // 顺便取这个 listing 自己的 Airbnb / Booking 链接和名字，在档案里显示
+        const j = await hostawayGet(await hostawayToken(), `/listings/${hid}`)
+        const l = (j?.result ?? j) as Record<string, unknown>
+        const lk = findLinks(l)
+        extra = { airbnb_url: lk.airbnb, booking_url: lk.booking, name: String(l.name ?? l.internalListingName ?? '') || null }
+      } catch { /* 取不到不影响并入，下次同步会补上 */ }
+      const { error } = await db.from('property_listings').upsert({ hostaway_id: hid, property_id: pid, ...extra }, { onConflict: 'hostaway_id' })
       if (error) { res.status(400).json({ error: /schema cache|does not exist/i.test(error.message) ? `表还没生效：${error.message}（跑过迁移 079 后在 SQL Editor 再执行 notify pgrst, 'reload schema'; 刷新接口缓存）` : error.message }); return }
       const a = await db.from('reservations').update({ property_id: pid }).eq('listing_id', hid).is('property_id', null)
       const b = await db.from('reviews').update({ property_id: pid }).eq('listing_id', hid).is('property_id', null)
