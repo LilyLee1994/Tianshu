@@ -28,6 +28,7 @@ export default function Vault() {
       supabase.from('platform_accounts').select('id, status, platform, login, password, google_password, needs_verification, note, updated_at, updated_by_name, properties:properties!airbnb_account_id(name)').order('login').limit(1000),
     ])
     if (c.error) setMsg(`读取出错：${c.error.message}`)
+    else if (p.error) setMsg(`读取平台账号出错：${p.error.message}`)
     setCompany((c.data ?? []) as never); setPlat((p.data ?? []) as never)
   }, [])
   useEffect(() => { load() }, [load])
