@@ -9,6 +9,7 @@ function openMonth(): string {
 }
 const isMonth = (m: unknown) => typeof m === 'string' && /^\d{4}-\d{2}$/.test(m)
 const nextMonth = (m: string) => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, '0')}-01` }
+const PHONE_BLOCKS = ['上午', '下午', '晚上']
 const inMonth = (d: unknown, m: string) => typeof d === 'string' && d.startsWith(`${m}-`) && !Number.isNaN(Date.parse(d))
 
 export default async function handler(req: Req, res: Res) {
@@ -17,7 +18,7 @@ export default async function handler(req: Req, res: Res) {
     const db = adminClient()
     const c = await authenticate(req, res, db)
     if (!c) return
-    const { action, month, rest, home, reason, id, approve, user_id, date, kind, partner_id, backup_id } = req.body ?? {}
+    const { action, month, rest, home, reason, id, approve, user_id, date, kind, partner_id, backup_id, phone } = req.body ?? {}
     const admin = c.role === 'admin'
 
     // 本人提交下月（或当月）的休息日和居家办公日，提交后锁定
@@ -29,6 +30,12 @@ export default async function handler(req: Req, res: Res) {
       if (![...R, ...H].every((d) => inMonth(d, month))) return res.status(400).json({ error: '有日期不在这个月内。' })
       if (new Set(R).size !== 4 || new Set(H).size !== 4) return res.status(400).json({ error: `必须正好选 4 天休息和 4 天居家办公才能提交（现在是休息 ${new Set(R).size} 天、居家 ${new Set(H).size} 天）。` })
       if (R.some((d) => H.includes(d))) return res.status(400).json({ error: '同一天不能既休息又居家。' })
+      // 电话客服（额外的工作）：日期要在这个月内、时段合法，而且不能排在自己休息或居家的那天
+      const P: { date: string; block: string }[] = Array.isArray(phone) ? phone : []
+      for (const x of P) {
+        if (!inMonth(x?.date, month) || !PHONE_BLOCKS.includes(x?.block)) return res.status(400).json({ error: '电话客服排班的日期或时段不对。' })
+        if (R.includes(x.date) || H.includes(x.date)) return res.status(400).json({ error: `${x.date.slice(5)} 是休息或居家日，不能排电话客服。` })
+      }
       const { data: m } = await db.from('shift_months').select('status').eq('user_id', c.id).eq('month', `${month}-01`).maybeSingle()
       if (m?.status === '已提交') return res.status(400).json({ error: '这个月已经提交并锁定，要改请先申请变更。' })
       // 搭档 / 备选跟着提交一起保存（页面传了才处理）
@@ -47,6 +54,11 @@ export default async function handler(req: Req, res: Res) {
       await db.from('shifts').delete().eq('user_id', c.id).gte('date', from).lt('date', to)
       const rows = [...R.map((d) => ({ user_id: c.id, date: d, kind: '休息' })), ...H.map((d) => ({ user_id: c.id, date: d, kind: '居家' }))]
       if (rows.length) { const { error } = await db.from('shifts').insert(rows); if (error) return res.status(500).json({ error: error.message }) }
+      await db.from('phone_shifts').delete().eq('user_id', c.id).gte('date', from).lt('date', to)
+      if (P.length) {
+        const { error: pe2 } = await db.from('phone_shifts').insert([...new Map(P.map((x) => [`${x.date}|${x.block}`, { user_id: c.id, date: x.date, block: x.block }])).values()])
+        if (pe2) return res.status(500).json({ error: /phone_shifts/.test(pe2.message) ? '电话客服排班表还没建（需要先执行迁移 086）。' : pe2.message })
+      }
       await db.from('shift_months').upsert({ user_id: c.id, month: from, status: '已提交', submitted_at: new Date().toISOString() }, { onConflict: 'user_id,month' })
       return res.status(200).json({ ok: true })
     }
@@ -92,6 +104,10 @@ export default async function handler(req: Req, res: Res) {
     // 管理员直接改某人某天（用来解决搭档撞休息日）
     if (action === 'admin_set') {
       if (!user_id || typeof date !== 'string' || Number.isNaN(Date.parse(date))) return res.status(400).json({ error: '参数不对。' })
+      if (kind === '休息' || kind === '居家') {
+        const { data: ph } = await db.from('phone_shifts').select('block').eq('user_id', user_id).eq('date', date).limit(1)
+        if (ph?.length) return res.status(400).json({ error: '这天排了电话客服，不能改成休息或居家。请先让她调整电话客服排班。' })
+      }
       if (!kind) await db.from('shifts').delete().eq('user_id', user_id).eq('date', date)
       else if (kind === '休息' || kind === '居家') await db.from('shifts').upsert({ user_id, date, kind }, { onConflict: 'user_id,date' })
       else return res.status(400).json({ error: '类型不对。' })

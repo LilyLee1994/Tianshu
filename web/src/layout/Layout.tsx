@@ -23,7 +23,7 @@ export const NAV: { to: string; label: string; roles: Role[]; icon: string; g: n
   { to: '/company', label: '公司款项', roles: ALL, icon: 'company', g: 3 },
   { to: '/fees', label: '清洁费', roles: ['admin'], icon: 'fees', g: 3 },
   { to: '/accounts', label: '账号与分配', roles: ['admin'], icon: 'accounts', g: 4 },
-  { to: '/vault', label: '账号库', roles: ['admin'], icon: 'vault', g: 4 },
+  { to: '/vault', label: '账号库', roles: [...ALL, 'onboarding'], icon: 'vault', g: 4 },
   { to: '/import', label: '导入旧表', roles: ['admin'], icon: 'import', g: 4 },
   { to: '/data', label: '同步数据检查', roles: ['admin'], icon: 'data', g: 4 },
 ]

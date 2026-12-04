@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { CopyVal } from '../lib/Copy'
+import { useAuth } from '../lib/auth'
 import { HistoryModal, AllHistory, fmtAt } from '../lib/History'
 
 interface Company { id: number; reference: string; account: string; password: string | null; note: string | null; extra: string | null; updated_at: string; updated_by_name: string | null }
 interface Plat { id: number; status: string; platform: string; login: string; password: string | null; google_password: string | null; needs_verification: boolean; note: string | null; updated_at: string; updated_by_name: string | null; properties: { name: string }[] }
 
 export default function Vault() {
+  const isAdmin = useAuth().profile?.role === 'admin'   // 内部员工都能看；增删改和修改记录只有管理员
   const [tab, setTab] = useState<'company' | 'platform' | 'log'>('company')
   const [q, setQ] = useState('')
   const [company, setCompany] = useState<Company[]>([])
@@ -55,12 +57,12 @@ export default function Vault() {
 
   return (
     <div>
-      <div className="title-row"><h1>账号库</h1>{tab === 'company' && <button onClick={() => setEditC({})}>+ 新增</button>}</div>
-      <p className="muted small">只有管理员能看到这一页。这里是公司通用账号和所有 Airbnb 平台账号，明文显示，点复制即可。助理在自己房源的档案里能看到该房源的平台账号。</p>
+      <div className="title-row"><h1>账号库</h1>{isAdmin && tab === 'company' && <button onClick={() => setEditC({})}>+ 新增</button>}</div>
+      <p className="muted small">这里是公司通用账号和所有 Airbnb 平台账号，明文显示，点复制即可，仅限公司内部人员使用，请勿外传。{isAdmin ? '' : '你只能查看，新增、修改、删除由管理员操作。'}</p>
       <div className="btn-row" style={{ marginBottom: 12 }}>
         <button className={tab === 'company' ? 'pill on' : 'pill'} onClick={() => setTab('company')}>公司通用账号（{company.length}）</button>
         <button className={tab === 'platform' ? 'pill on' : 'pill'} onClick={() => setTab('platform')}>Airbnb 平台账号（{plat.filter((r) => r.status !== '已下线').length}）</button>
-        <button className={tab === 'log' ? 'pill on' : 'pill'} onClick={() => setTab('log')}>修改记录</button>
+        {isAdmin && <button className={tab === 'log' ? 'pill on' : 'pill'} onClick={() => setTab('log')}>修改记录</button>}
         {tab !== 'log' && <input placeholder="搜索" value={q} onChange={(e) => setQ(e.target.value)} />}
         {tab === 'platform' && <label className="small" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><input type="checkbox" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} />显示已下线（{plat.filter((r) => r.status === '已下线').length}）</label>}
       </div>
@@ -76,7 +78,7 @@ export default function Vault() {
                 <td><CopyVal v={r.account || null} /></td><td><CopyVal v={r.password} /></td>
                 <td><Ell k={`cn${r.id}`} text={r.note} /></td><td><Ell k={`cx${r.id}`} text={r.extra} /></td>
                 <td className="muted small" style={{ whiteSpace: 'nowrap' }}>{r.updated_by_name ? `${r.updated_by_name} ${fmtAt(r.updated_at)}` : '—'}</td>
-                <td className="btn-row" style={{ margin: 0 }}><button className="ghost" onClick={() => setEditC(r)}>编辑</button><button className="ghost" onClick={() => setHist({ title: r.reference || r.account, table: 'company_accounts', id: r.id })}>记录</button><button className="ghost" onClick={() => delC(r)}>删除</button></td>
+                <td className="btn-row" style={{ margin: 0 }}>{isAdmin && <><button className="ghost" onClick={() => setEditC(r)}>编辑</button><button className="ghost" onClick={() => setHist({ title: r.reference || r.account, table: 'company_accounts', id: r.id })}>记录</button><button className="ghost" onClick={() => delC(r)}>删除</button></>}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -93,7 +95,7 @@ export default function Vault() {
                 <td><CopyVal v={r.login} /></td><td><CopyVal v={r.password} /></td><td><CopyVal v={r.google_password} /></td>
                 <td><Ell k={`pp${r.id}`} text={`${r.properties.length} 个：${r.properties.map((x) => x.name).join('、')}`} /></td>
                 <td className="muted small" style={{ whiteSpace: 'nowrap' }}>{r.updated_by_name ? `${r.updated_by_name} ${fmtAt(r.updated_at)}` : '—'}</td>
-                <td className="btn-row" style={{ margin: 0 }}><button className="ghost" onClick={() => setEditP(r)}>编辑</button><button className="ghost" onClick={() => setHist({ title: r.login, table: 'platform_accounts', id: r.id })}>记录</button></td>
+                <td className="btn-row" style={{ margin: 0 }}>{isAdmin && <><button className="ghost" onClick={() => setEditP(r)}>编辑</button><button className="ghost" onClick={() => setHist({ title: r.login, table: 'platform_accounts', id: r.id })}>记录</button></>}</td>
               </tr>
             ))}</tbody>
           </table>

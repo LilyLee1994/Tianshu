@@ -79,15 +79,13 @@ async function cleaningRun(db: ReturnType<typeof adminClient>) {
 }
 
 // 临时单提醒：今天、明天入住的订单里，出现了系统之前没有的新订单（当天或临近才订进来），
-// 立刻记一条“临时单”提醒（首页待办 + 订单异常页），并发到企业微信助理群。每 20 分钟跑一次，只拉今明两天入住的订单，很快。
-// 同时补生成“明天退房”的清洁单，免得下午 3 点那次生成之后才订进来的单子漏掉清洁。
-async function recentRun(db: ReturnType<typeof adminClient>) {
+// 立刻记一条“临时单”提醒（首页待办 + 订单异常页），并发到企业微信助理群，同时补生成“明天退房”的清洁单。
+// 两个入口共用：Hostaway 一有新订单就通知我们（webhook，实时）；GitHub 每 20 分钟再扫一遍兜底。
+async function ingestFresh(db: ReturnType<typeof adminClient>, list: any[]) {
   const today = sydneyToday(), tomorrow = addDays(today, 1)
-  const t = await hostawayToken()
   const { data: props } = await db.from('properties').select('id, name, hostaway_id, assistant:profiles!assistant_id(name)').not('hostaway_id', 'is', null)
   const byHost = new Map((props ?? []).map((p) => [Number(p.hostaway_id), p.id as number]))
   ;(await extraListings(db)).map.forEach((pid, hid) => { if (!byHost.has(hid)) byHost.set(hid, pid) })
-  const list = await hostawayAll(t, `/reservations?arrivalStartDate=${today}&arrivalEndDate=${tomorrow}`, 10)
   const rows = [...new Map(list.map((r) => resvRow(r, byHost)).filter((r) => r.id).map((r) => [r.id, r])).values()]
   const ids = rows.map((r) => r.id)
   const { data: had } = ids.length ? await db.from('reservations').select('id').in('id', ids) : { data: [] as { id: number }[] }
@@ -95,7 +93,7 @@ async function recentRun(db: ReturnType<typeof adminClient>) {
   for (let i = 0; i < rows.length; i += 200) await db.from('reservations').upsert(rows.slice(i, i + 200), { onConflict: 'id' })
   const stopSet = await stoppedIds(db)
   const nameOf = new Map((props ?? []).map((p) => [p.id as number, { name: String(p.name), who: (Array.isArray(p.assistant) ? p.assistant[0]?.name : (p.assistant as { name?: string } | null)?.name) ?? '' }]))
-  const fresh = rows.filter((r) => r.property_id && !known.has(r.id) && active(r.status) && !stopSet.has(r.property_id) && (!r.reserved_at || String(r.reserved_at).slice(0, 10) >= addDays(today, -1)))
+  const fresh = rows.filter((r) => r.property_id && !known.has(r.id) && active(r.status) && !stopSet.has(r.property_id) && !!r.arrival_date && r.arrival_date >= today && r.arrival_date <= tomorrow && (!r.reserved_at || String(r.reserved_at).slice(0, 10) >= addDays(today, -1)))
   let notified = 0
   if (fresh.length) {
     const out = fresh.map((r) => {
@@ -115,8 +113,38 @@ async function recentRun(db: ReturnType<typeof adminClient>) {
   return { date: today, fetched: rows.length, newLastMinute: fresh.length, notified, cleaning }
 }
 
+async function recentRun(db: ReturnType<typeof adminClient>) {
+  const today = sydneyToday(), tomorrow = addDays(today, 1)
+  const t = await hostawayToken()
+  return ingestFresh(db, await hostawayAll(t, `/reservations?arrivalStartDate=${today}&arrivalEndDate=${tomorrow}`, 10))
+}
+
+// Hostaway 推送（webhook）：有新订单 / 订单变更就来这里。只取订单号，再回 Hostaway 取一遍最新的订单详情，不直接信推送内容。
+// 校验：地址里带 ?key=HOSTAWAY_WEBHOOK_SECRET，或者 Hostaway 里填的登录密码等于它。
+async function webhookRun(db: ReturnType<typeof adminClient>, req: Req) {
+  const secret = process.env.HOSTAWAY_WEBHOOK_SECRET
+  if (!secret) return { status: 503, body: { error: '服务器还没配置 HOSTAWAY_WEBHOOK_SECRET。' } }
+  const h = req.headers.authorization
+  const auth = (Array.isArray(h) ? h[0] : h) ?? ''
+  const basicPass = auth.startsWith('Basic ') ? Buffer.from(auth.slice(6), 'base64').toString().split(':').slice(1).join(':') : ''
+  if (req.query?.key !== secret && basicPass !== secret) return { status: 401, body: { error: '密钥不对。' } }
+  const b = (req.body ?? {}) as any
+  const d = b.data ?? b.result ?? b
+  const rid = Number(d?.id ?? d?.reservationId ?? b.reservationId)
+  if (!rid) return { status: 200, body: { ok: true, ignored: '没有订单号' } }
+  const t = await hostawayToken()
+  const one = await hostawayGet(t, `/reservations/${rid}`)
+  const r = one?.result ?? one
+  if (!r?.id) return { status: 200, body: { ok: true, ignored: '取不到这个订单' } }
+  return { status: 200, body: { ok: true, ...(await ingestFresh(db, [r])) } }
+}
+
 export default async function handler(req: Req, res: Res) {
   const db = adminClient()
+  if ((req.query?.mode ?? req.body?.mode) === 'webhook') {
+    try { const r = await webhookRun(db, req); return res.status(r.status).json(r.body) }
+    catch (e) { return res.status(500).json({ error: (e as Error).message }) }
+  }
   const h = req.headers.authorization
   const bearer = (Array.isArray(h) ? h[0] : h) ?? ''
   const isCron = !!process.env.CRON_SECRET && bearer === `Bearer ${process.env.CRON_SECRET}`
