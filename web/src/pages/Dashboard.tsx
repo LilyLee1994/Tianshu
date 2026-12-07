@@ -123,6 +123,8 @@ export default function Dashboard() {
       rs: go(supabase.from('reservations').select('property_id').eq('arrival_date', tomorrowD).not('property_id', 'is', null)
         .not('status', 'in', '(cancelled,declined,expired,inquiry,inquiryPreapproved,inquiryDenied,inquiryTimedout,inquiryNotPossible,ownerStay)')),
       sn: go(supabase.from('todo_snoozes').select('key, until, note')),
+      restTmr: go(supabase.from('shifts').select('user_id').eq('date', tomorrowD).eq('kind', '休息')),
+      team: go(supabase.from('profiles').select('id, name, partner_id, backup_id').in('role', ['assistant', 'onboarding']).eq('active', true)),
       // 房源不可订检查：房源、停用名单、同步记录同时查；日历在数据库里按房源汇总，只回传一行一个房源
       cal: (async () => {
         const [okRun, hpRes, stRes] = await Promise.all([
@@ -289,6 +291,23 @@ export default function Dashboard() {
         const hint = c.status === '待提交' ? '还没联系客人' : c.status === '联系客人中' ? '联系客人中，等结果' : c.status === '已提交平台' ? `已提交 ${c.platform}，等回复` : `${c.platform} 处理中，等结果`
         t.push({ tag: '索赔', text: `${tagOf(c.property?.assistant_id)}${c.property?.name} · ${c.content}，${hint}`, to: `/claims?id=${c.id}`, cls: 'amber', lv: c.status === '已提交平台' || c.status === '平台处理中' ? 'yellow' : 'orange' })
       }
+      // 交接提醒：明天有人休息，提前一天提醒“休息的人”留交接备注，也提醒“代班的人”提前和她交接
+      if (profile?.role === 'assistant' || profile?.role === 'onboarding') {
+        const [rt, tm] = await Promise.all([pre.restTmr, pre.team])
+        const restSet = new Set((rt.data ?? []).map((x) => x.user_id as string))
+        const team = (tm.data ?? []) as { id: string; name: string; partner_id: string | null; backup_id: string | null }[]
+        const nameOf = new Map(team.map((m) => [m.id, m.name]))
+        const coverOf = (m: { partner_id: string | null; backup_id: string | null }) => (m.partner_id && !restSet.has(m.partner_id) ? m.partner_id : m.backup_id && !restSet.has(m.backup_id) ? m.backup_id : null)
+        for (const m of team) {
+          if (!restSet.has(m.id)) continue
+          const who = coverOf(m)
+          if (m.id === profile.id) {
+            t.push({ tag: '交接', text: who ? `你明天休息，由 ${nameOf.get(who)} 代班。请今天在房源档案的「交接备注」里留好话，并和 ${nameOf.get(who)} 当面交接。` : '你明天休息，但搭档和备选都没人能代班，你的房源会转给管理员。请先联系管理员，并在房源档案的「交接备注」里留好话。', to: '/properties', cls: 'amber', lv: 'orange' })
+          } else if (who === profile.id) {
+            t.push({ tag: '交接', text: `${m.name} 明天休息，由你代班。请今天和 ${m.name} 确认交接，看一下她房源档案里的「交接备注」。`, to: '/properties', cls: 'amber', lv: 'orange' })
+          }
+        }
+      }
       const rank: Record<Lv, number> = { red: 0, orange: 1, yellow: 2, blue: 3 }
       t.sort((a, b) => rank[a.lv] - rank[b.lv])
       // 已被“暂不提醒”的待办：没到期的先不显示
@@ -297,7 +316,7 @@ export default function Dashboard() {
       const snRows = (snRes.error ? [] : (snRes.data ?? [])) as { key: string; until: string; note: string | null }[]
       const hidden = new Set(snRows.filter((x) => x.until >= todayS).map((x) => x.key))
       for (let i = t.length - 1; i >= 0; i--) if (t[i].key && hidden.has(t[i].key!)) t.splice(i, 1)
-      setTodos(profile?.role === 'finance' ? t.filter((x) => x.tag === '特殊折扣待平账') : profile?.role === 'onboarding' ? t.filter((x) => ['上线流程', '可上线', '合同', '到期', '排班'].includes(x.tag)) : t); setStats({ pending, doing, incomplete }); setLoading(false)
+      setTodos(profile?.role === 'finance' ? t.filter((x) => x.tag === '特殊折扣待平账') : profile?.role === 'onboarding' ? t.filter((x) => ['上线流程', '可上线', '合同', '到期', '排班', '交接'].includes(x.tag)) : t); setStats({ pending, doing, incomplete }); setLoading(false)
     })
   }, [])
 
