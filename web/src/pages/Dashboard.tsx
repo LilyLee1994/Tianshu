@@ -14,7 +14,7 @@ import { coveredAssistantIds } from '../lib/cover'
 import { useTasks, TaskNote, AddTask, taskLevel } from './TaskList'
 
 type Lv = 'red' | 'orange' | 'yellow' | 'blue'
-interface Todo { tag: string; text: string; to: string; cls: string; lv: Lv; key?: string }
+interface Todo { tag: string; text: string; to: string; cls: string; lv: Lv; key?: string; ack?: { rid: number; kind: string } }
 const LV: { k: Lv; label: string; hint: string }[] = [
   { k: 'red', label: '紧急', hint: '差评、订单异常、待派单、合同 7 天内到期、优先级高的待办' },
   { k: 'orange', label: '尽快', hint: '索赔待提交、确认费用、通知房东、明天入住但清洁没完成、特殊折扣待平账、合同 30 天内到期、已过期的待办' },
@@ -64,6 +64,17 @@ export default function Dashboard() {
       return
     }
     // 本地直接移除，不重新加载整个首页
+    setTodos((cur) => cur.filter((x) => x.key !== key))
+    setLeaving((x) => { const n = new Set(x); n.delete(key); return n })
+  }
+  // 临时单：助理看过、确认了，点一下标记已处理，卡片淡出消失
+  const confirmAlert = async (t: Todo) => {
+    if (!t.ack || !t.key) return
+    const key = t.key
+    setSnoozeErr(''); setLeaving((x) => new Set(x).add(key))
+    const save = supabase.from('order_alerts').update({ status: '已处理', handled_by: profile?.id ?? null, handled_at: new Date().toISOString() }).eq('reservation_id', t.ack.rid).eq('kind', t.ack.kind)
+    const [{ error }] = await Promise.all([save, new Promise((r) => setTimeout(r, 300))])
+    if (error) { setLeaving((x) => { const n = new Set(x); n.delete(key); return n }); setSnoozeErr(error.message); return }
     setTodos((cur) => cur.filter((x) => x.key !== key))
     setLeaving((x) => { const n = new Set(x); n.delete(key); return n })
   }
@@ -120,7 +131,7 @@ export default function Dashboard() {
         t.push({ tag: '排班', text: isNext ? `${om} 的排班已开放（每月 ${OPEN_DAY} 号开放），请选好 4 天休息、4 天居家办公并提交` : `${om} 的排班还没提交，请选好 4 天休息、4 天居家办公并提交`, to: '/shifts', cls: 'amber', lv: 'blue' })
       }
       for (const r of (sr.data ?? []) as unknown as { month: string; reason: string | null; user: { name: string } | null }[]) t.push({ tag: '排班', text: `${r.user?.name ?? '助理'} 申请变更 ${r.month.slice(0, 7)} 的排班：${r.reason || '（没写原因）'}`, to: '/shifts', cls: 'blue', lv: 'yellow' })
-      for (const a of (oa.data ?? []) as unknown as { reservation_id: number; kind: string; detail: string; property: { name: string; assistant_id: string | null } | null }[]) if (mine(a.property?.assistant_id)) t.push({ tag: a.kind === '临时单' ? '临时单' : '订单异常', text: `${tagOf(a.property?.assistant_id)}${a.property?.name} · ${a.kind}：${a.detail}`, to: `/alerts?id=${a.reservation_id}`, cls: 'purple', lv: 'red' })
+      for (const a of (oa.data ?? []) as unknown as { reservation_id: number; kind: string; detail: string; property: { name: string; assistant_id: string | null } | null }[]) if (mine(a.property?.assistant_id)) t.push({ tag: a.kind === '临时单' ? '临时单' : '订单异常', text: `${tagOf(a.property?.assistant_id)}${a.property?.name} · ${a.kind}：${a.detail}`, to: `/alerts?id=${a.reservation_id}`, cls: 'purple', lv: 'red', ...(a.kind === '临时单' ? { key: `ack:${a.reservation_id}:${a.kind}`, ack: { rid: a.reservation_id, kind: a.kind } } : {}) })
       // 清洁上报损坏：没点“已处理”之前一直提醒负责这套房的助理
       let dmRows = dm.data
       if (dm.error) { const r = await supabase.from('work_orders').select('id, damage_report, property:properties(name, assistant_id)').not('damage_report', 'is', null).neq('status', '已取消'); dmRows = r.data }  // 还没运行 048 时，不过滤“已处理”
@@ -279,7 +290,8 @@ export default function Dashboard() {
               <span className="note-tag">{t.tag}</span>
               <span className="note-text">{t.text}</span>
               {whoOf(t.text) && <span className="note-who">负责助理：{whoOf(t.text)}</span>}
-              {t.key && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button title="这套房确认就是这样（比如房东自住），15 天内不再出现这条提醒，到期后自动恢复检查" onClick={() => snooze(t)}>已确认，15 天内不再提醒</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
+              {t.ack && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button title="已经看过并安排好了，这条提醒就不再显示" onClick={() => confirmAlert(t)}>已确认</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
+              {t.key && !t.ack && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button title="这套房确认就是这样（比如房东自住），15 天内不再出现这条提醒，到期后自动恢复检查" onClick={() => snooze(t)}>已确认，15 天内不再提醒</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
             </div>
   )
 
