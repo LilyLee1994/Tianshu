@@ -15,7 +15,7 @@ import { coveredAssistantIds } from '../lib/cover'
 import { useTasks, TaskNote, AddTask, taskLevel } from './TaskList'
 
 type Lv = 'red' | 'orange' | 'yellow' | 'blue'
-interface Todo { tag: string; text: string; to: string; cls: string; lv: Lv; key?: string; ack?: { rid: number; kind: string }; claim?: number }
+interface Todo { tag: string; text: string; to: string; cls: string; lv: Lv; key?: string; ack?: { rid: number; kind: string }; claim?: number; mergeTo?: { id: number; name: string } }
 const LV: { k: Lv; label: string; hint: string }[] = [
   { k: 'red', label: '紧急', hint: '差评、订单异常、待派单、合同 7 天内到期、优先级高的待办' },
   { k: 'orange', label: '尽快', hint: '索赔待提交、确认费用、通知房东、明天入住但清洁没完成、特殊折扣待平账、合同 30 天内到期、已过期的待办' },
@@ -90,6 +90,19 @@ export default function Dashboard() {
     setTodos((cur) => cur.filter((x) => x.key !== key))
     setLeaving((x) => { const n = new Set(x); n.delete(key); return n })
   }
+  // 认领并合并到自己已有的房源（新 listing 并入原来那套）
+  const [mergeSure, setMergeSure] = useState('')
+  const claimMerge = async (t: Todo) => {
+    if (!t.claim || !t.key || !t.mergeTo) return
+    const key = t.key
+    setSnoozeErr(''); setMergeSure(''); setLeaving((x) => new Set(x).add(key))
+    const c = await supabase.rpc('claim_property', { p_property: t.claim })
+    const m = c.error ? null : await supabase.rpc('merge_properties', { p_target: t.mergeTo.id, p_source: t.claim })
+    const error = c.error ?? m?.error
+    if (error) { setLeaving((x) => { const n = new Set(x); n.delete(key); return n }); setSnoozeErr(error.message); return }
+    setTodos((cur) => cur.filter((x) => x.key !== key))
+    setLeaving((x) => { const n = new Set(x); n.delete(key); return n })
+  }
   // “Hostaway 房源没对上”：同步记录里是同步那一刻的结果，这里再按现在的关联情况实时核对一遍
   const [unmatched, setUnmatched] = useState<string[] | null>(null)
   useEffect(() => {
@@ -134,7 +147,7 @@ export default function Dashboard() {
         .not('status', 'in', '(cancelled,declined,expired,inquiry,inquiryPreapproved,inquiryDenied,inquiryTimedout,inquiryNotPossible,ownerStay)')),
       sn: go(supabase.from('todo_snoozes').select('key, until, note')),
       un: go(supabase.from('properties').select('id, name, property_contracts(base_status)').is('assistant_id', null).limit(500)),
-      asg: go(supabase.from('properties').select('name, assistant:profiles!assistant_id(name)').not('assistant_id', 'is', null).limit(2000)),
+      asg: go(supabase.from('properties').select('id, name, assistant_id, assistant:profiles!assistant_id(name)').not('assistant_id', 'is', null).limit(2000)),
       restTmr: go(supabase.from('shifts').select('user_id').eq('date', tomorrowD).eq('kind', '休息')),
       team: go(supabase.from('profiles').select('id, name, partner_id, backup_id').in('role', ['assistant', 'onboarding']).eq('active', true)),
       // 房源不可订检查：房源、停用名单、同步记录同时查；日历在数据库里按房源汇总，只回传一行一个房源
@@ -306,15 +319,15 @@ export default function Dashboard() {
       // 还没有负责助理的房源（Hostaway 新上的）：所有助理都能看到，谁负责谁点“是我的房源”认领
       if (profile?.role === 'assistant' || profile?.role === 'admin') {
         const [un, asg] = await Promise.all([pre.un, pre.asg])
-        const assigned = ((asg.error ? [] : (asg.data ?? [])) as unknown as { name: string; assistant: { name: string } | { name: string }[] | null }[])
-          .map((r) => ({ name: String(r.name), who: (Array.isArray(r.assistant) ? r.assistant[0]?.name : r.assistant?.name) ?? '' })).filter((r) => r.name && r.who).sort((a, b) => b.name.length - a.name.length)
+        const assigned = ((asg.error ? [] : (asg.data ?? [])) as unknown as { id: number; name: string; assistant_id: string; assistant: { name: string } | { name: string }[] | null }[])
+          .map((r) => ({ id: r.id, aid: r.assistant_id, name: String(r.name), who: (Array.isArray(r.assistant) ? r.assistant[0]?.name : r.assistant?.name) ?? '' })).filter((r) => r.name && r.who).sort((a, b) => b.name.length - a.name.length)
         for (const x of (un.error ? [] : (un.data ?? [])) as unknown as { id: number; name: string; property_contracts: { base_status: string } | { base_status: string }[] | null }[]) {
           const bs = Array.isArray(x.property_contracts) ? x.property_contracts[0]?.base_status : x.property_contracts?.base_status
           if (bs === '已停止' || /不做|old|long|back ?up|备用|暂时关闭|对账/i.test(x.name)) continue
-          // 名字以某套已分配房源的名字开头（比如 Redfern 302 NEW）：多半是那套房在 Hostaway 新上的 listing
+          // 名字以某套已分配房源的名字开头（比如 Redfern 302 NEW）：多半是那套房在 Hostaway 新上的 listing；是我的房子就给“认领并合并”按钮
           const like = assigned.find((a) => x.name.toLowerCase().startsWith(a.name.toLowerCase()) && x.name.length > a.name.length)
-          const hint = like ? `名字和 ${like.who} 负责的「${like.name}」很像，可能是它的新 listing，由 ${like.who} 认领后，在「合并重复房源」里并入「${like.name}」。` : (profile.role === 'assistant' ? '是你负责的房源吗？' : '')
-          t.push({ tag: '未分配', text: `${x.name} 还没有分配负责助理。${hint}`, to: `/properties?id=${x.id}`, cls: 'amber', lv: 'orange', key: `claim:${x.id}`, ...(profile.role === 'assistant' ? { claim: x.id } : {}) })
+          const mineLike = like && like.aid === profile.id ? like : null
+          t.push({ tag: '未分配', text: profile.role === 'assistant' ? `${x.name} 是你负责的房子吗？` : `${x.name} 还没有分配负责助理。`, to: `/properties?id=${x.id}`, cls: 'amber', lv: 'orange', key: `claim:${x.id}`, ...(profile.role === 'assistant' ? { claim: x.id, ...(mineLike ? { mergeTo: { id: mineLike.id, name: mineLike.name } } : {}) } : {}) })
         }
       }
       // 交接提醒：明天有人休息，提前一天提醒“休息的人”留交接备注，也提醒“代班的人”提前和她交接
@@ -352,7 +365,7 @@ export default function Dashboard() {
               <span className="note-tag">{t.tag}</span>
               <span className="note-text">{t.text}</span>
               {whoOf(t.text) && <span className="note-who">负责助理：{whoOf(t.text)}</span>}
-              {t.claim && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button title="确认这套房由你负责，认领后它的待办、订单异常、差评都会出现在你的总览里" onClick={() => claimProp(t)}>是我的房源</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
+              {t.claim && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button title="确认这套房由你负责，认领后它的待办、订单异常、差评都会出现在你的总览里" onClick={() => claimProp(t)}>是我的房源</button>{t.mergeTo && (mergeSure === t.key ? <><button style={{ background: '#b3261e', borderColor: '#b3261e', color: '#fff' }} title="合并后这条新档案会被删除，订单和评价并入原房源，不能撤销" onClick={() => claimMerge(t)}>确认合并（不能撤销）</button><button onClick={() => setMergeSure('')}>取消</button></> : <button onClick={() => setMergeSure(t.key ?? '')}>{`认领并合并到「${t.mergeTo.name}」`}</button>)}{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
               {t.ack && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button title="已经看过并安排好了，这条提醒就不再显示" onClick={() => confirmAlert(t)}>已确认</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
               {t.key && !t.ack && !t.claim && !t.key.startsWith('claim:') && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button title="这套房确认就是这样（比如房东自住），15 天内不再出现这条提醒，到期后自动恢复检查" onClick={() => snooze(t)}>已确认，15 天内不再提醒</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
             </div>
