@@ -134,6 +134,7 @@ export default function Dashboard() {
         .not('status', 'in', '(cancelled,declined,expired,inquiry,inquiryPreapproved,inquiryDenied,inquiryTimedout,inquiryNotPossible,ownerStay)')),
       sn: go(supabase.from('todo_snoozes').select('key, until, note')),
       un: go(supabase.from('properties').select('id, name, property_contracts(base_status)').is('assistant_id', null).limit(500)),
+      asg: go(supabase.from('properties').select('name, assistant:profiles!assistant_id(name)').not('assistant_id', 'is', null).limit(2000)),
       restTmr: go(supabase.from('shifts').select('user_id').eq('date', tomorrowD).eq('kind', '休息')),
       team: go(supabase.from('profiles').select('id, name, partner_id, backup_id').in('role', ['assistant', 'onboarding']).eq('active', true)),
       // 房源不可订检查：房源、停用名单、同步记录同时查；日历在数据库里按房源汇总，只回传一行一个房源
@@ -304,11 +305,16 @@ export default function Dashboard() {
       }
       // 还没有负责助理的房源（Hostaway 新上的）：所有助理都能看到，谁负责谁点“是我的房源”认领
       if (profile?.role === 'assistant' || profile?.role === 'admin') {
-        const un = await pre.un
+        const [un, asg] = await Promise.all([pre.un, pre.asg])
+        const assigned = ((asg.error ? [] : (asg.data ?? [])) as unknown as { name: string; assistant: { name: string } | { name: string }[] | null }[])
+          .map((r) => ({ name: String(r.name), who: (Array.isArray(r.assistant) ? r.assistant[0]?.name : r.assistant?.name) ?? '' })).filter((r) => r.name && r.who).sort((a, b) => b.name.length - a.name.length)
         for (const x of (un.error ? [] : (un.data ?? [])) as unknown as { id: number; name: string; property_contracts: { base_status: string } | { base_status: string }[] | null }[]) {
           const bs = Array.isArray(x.property_contracts) ? x.property_contracts[0]?.base_status : x.property_contracts?.base_status
           if (bs === '已停止' || /不做|old|long|back ?up|备用|暂时关闭|对账/i.test(x.name)) continue
-          t.push({ tag: '未分配', text: `${x.name} 还没有分配负责助理${profile.role === 'assistant' ? '，是你负责的房源吗？' : '。'}`, to: `/properties?id=${x.id}`, cls: 'amber', lv: 'orange', key: `claim:${x.id}`, ...(profile.role === 'assistant' ? { claim: x.id } : {}) })
+          // 名字以某套已分配房源的名字开头（比如 Redfern 302 NEW）：多半是那套房在 Hostaway 新上的 listing
+          const like = assigned.find((a) => x.name.toLowerCase().startsWith(a.name.toLowerCase()) && x.name.length > a.name.length)
+          const hint = like ? `名字和 ${like.who} 负责的「${like.name}」很像，可能是它的新 listing，由 ${like.who} 认领后，在「合并重复房源」里并入「${like.name}」。` : (profile.role === 'assistant' ? '是你负责的房源吗？' : '')
+          t.push({ tag: '未分配', text: `${x.name} 还没有分配负责助理。${hint}`, to: `/properties?id=${x.id}`, cls: 'amber', lv: 'orange', key: `claim:${x.id}`, ...(profile.role === 'assistant' ? { claim: x.id } : {}) })
         }
       }
       // 交接提醒：明天有人休息，提前一天提醒“休息的人”留交接备注，也提醒“代班的人”提前和她交接
