@@ -253,9 +253,9 @@ export default function Dashboard() {
       let incomplete = 0
       const readySet = new Set<number>()   // 已经出了「可上线」便签的房源
       for (const r of (p.data ?? []) as unknown as { id: number; name: string; assistant_id: string | null; property_contracts: never }[]) {
-        const c = r.property_contracts as { end_date: string | null } | null
+        const c = r.property_contracts as { end_date: string | null; base_status?: string } | null
         const isMine = mine(r.assistant_id)
-        if (isMine && statusOf(c as never) === '待登记合同') { incomplete++; t.push({ tag: '合同', text: `${r.name} 水电燃气信息还没填完整，填完才能上线`, to: `/properties?id=${r.id}`, cls: 'amber', lv: 'yellow' }) }
+        if (isMine && statusOf(c as never) === '待登记合同') { incomplete++; t.push({ tag: '合同', text: c?.base_status === '运营中' ? `${r.name} 已经上线，水电燃气和合同到期日还没补全，请补充` : `${r.name} 水电燃气信息还没填完整，填完才能上线`, to: `/properties?id=${r.id}`, cls: 'amber', lv: 'yellow' }) }
         // 资料填齐、运营阶段还是“筹备中”：可以上线了，提醒负责的助理去上线
         if (statusOf(c as never) === '可上线' && (mine(r.assistant_id) || launchMine.has(r.id))) { readySet.add(r.id); t.push({ tag: '可上线', text: `${tagOf(r.assistant_id)}${r.name} 资料已填齐，可以上线了；上线后把运营阶段改为“运营中”`, to: `/properties?id=${r.id}`, cls: 'blue', lv: 'orange' }) }
         const d = daysTo(c?.end_date ?? null)
