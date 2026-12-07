@@ -1,0 +1,16 @@
+# Hostaway 每日同步接力：每 5 分钟叫一次 /api/cron-hostaway，接着上一次的进度往下跑，跑完后再叫只会马上返回。
+# （一次同步要拉几百个房源的订单和日历，Vercel 一次最多跑 60 秒，Vercel 免费版又只能每天定点叫 6 次，所以靠这里补足。）
+# 需要在仓库 Settings → Secrets and variables → Actions 里添加 CRON_SECRET（和 Vercel 里的 CRON_SECRET 同一个值）。
+name: daily-sync
+on:
+  schedule:
+    - cron: '*/5 17-21 * * *'   # UTC 17:00–21:55，对应悉尼凌晨 4 点到 9 点
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 继续 Hostaway 每日同步
+        run: |
+          code=$(curl -s -o out.txt -w '%{http_code}' --max-time 70 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "https://tianshu-five.vercel.app/api/cron-hostaway")
+          cat out.txt; echo; test "$code" = "200"

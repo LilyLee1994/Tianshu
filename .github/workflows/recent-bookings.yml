@@ -10,7 +10,7 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: 检查今明两天入住的新订单
+      - name: 检查今天入住的新订单
         run: |
           code=$(curl -s -o out.txt -w '%{http_code}' --max-time 55 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "https://tianshu-five.vercel.app/api/cron-hostaway?mode=recent")
           cat out.txt; echo; test "$code" = "200"
