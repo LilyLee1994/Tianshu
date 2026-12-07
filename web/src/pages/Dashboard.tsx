@@ -112,7 +112,7 @@ export default function Dashboard() {
   useEffect(() => {
     Promise.all([
       supabase.from('work_orders').select('id, status, type, description, property:properties(name, assistant_id)').not('status', 'in', '(已完成,已取消)'),
-      supabase.from('properties').select('id, name, assistant_id, property_contracts(*)').eq('legacy', false),
+      supabase.from('properties').select('id, name, assistant_id, hostaway_id, property_contracts(*)').eq('legacy', false),
       supabase.from('reviews').select('id, channel_name, rating, reviewed_at, property:properties(name, assistant_id)').not('rating', 'is', null).gte('reviewed_at', new Date(Date.now() - 14 * 86400_000).toISOString()).order('reviewed_at', { ascending: false }).limit(500),
       supabase.from('review_actions').select('review_id, status').limit(5000),
       supabase.from('claims').select('id, content, status, platform, property:properties(name, assistant_id)').in('status', ['待提交', '联系客人中', '已提交平台', '平台处理中']).limit(100),
@@ -252,10 +252,10 @@ export default function Dashboard() {
       }
       let incomplete = 0
       const readySet = new Set<number>()   // 已经出了「可上线」便签的房源
-      for (const r of (p.data ?? []) as unknown as { id: number; name: string; assistant_id: string | null; property_contracts: never }[]) {
+      for (const r of (p.data ?? []) as unknown as { id: number; name: string; assistant_id: string | null; hostaway_id: number | null; property_contracts: never }[]) {
         const c = r.property_contracts as { end_date: string | null; base_status?: string } | null
         const isMine = mine(r.assistant_id)
-        if (isMine && statusOf(c as never) === '待登记合同') { incomplete++; t.push({ tag: '合同', text: c?.base_status === '运营中' ? `${r.name} 已经上线，水电燃气和合同到期日还没补全，请补充` : `${r.name} 水电燃气信息还没填完整，填完才能上线`, to: `/properties?id=${r.id}`, cls: 'amber', lv: 'yellow' }) }
+        if (isMine && statusOf(c as never) === '待登记合同') { incomplete++; t.push({ tag: '合同', text: r.hostaway_id || c?.base_status === '运营中' ? `${r.name} 已在 Hostaway 上线，水电燃气和合同到期日还没补全，请回来补充` : `${r.name} 水电燃气信息还没填完整，填完才能上线`, to: `/properties?id=${r.id}`, cls: 'amber', lv: 'yellow' }) }
         // 资料填齐、运营阶段还是“筹备中”：可以上线了，提醒负责的助理去上线
         if (statusOf(c as never) === '可上线' && (mine(r.assistant_id) || launchMine.has(r.id))) { readySet.add(r.id); t.push({ tag: '可上线', text: `${tagOf(r.assistant_id)}${r.name} 资料已填齐，可以上线了；上线后把运营阶段改为“运营中”`, to: `/properties?id=${r.id}`, cls: 'blue', lv: 'orange' }) }
         const d = daysTo(c?.end_date ?? null)
