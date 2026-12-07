@@ -17,13 +17,14 @@ import Shifts from './pages/Shifts'
 import ImportAccounts from './pages/ImportAccounts'
 import Vault from './pages/Vault'
 import DataCheck from './pages/DataCheck'
+import MergePage from './pages/MergePage'
 import WorkerApp from './pages/WorkerApp'
 import Funds from './pages/Funds'
 import Onboarding from './pages/Onboarding'
 import Repairs from './pages/Repairs'
 
 const PAGES: Record<string, React.ReactElement> = {
-  '/': <Dashboard />, '/properties': <Properties />, '/orders': <Orders />, '/fees': <Fees />, '/accounts': <Accounts />, '/data': <DataCheck />, '/reviews': <Reviews />, '/claims': <Claims />, '/alerts': <Alerts />, '/shifts': <Shifts />, '/import': <ImportAccounts />, '/vault': <Vault />, '/statements': <Statements />, '/company': <Funds />, '/onboarding': <Onboarding />, '/repairs': <Repairs />,
+  '/': <Dashboard />, '/properties': <Properties />, '/orders': <Orders />, '/fees': <Fees />, '/accounts': <Accounts />, '/data': <DataCheck />, '/merge': <MergePage />, '/reviews': <Reviews />, '/claims': <Claims />, '/alerts': <Alerts />, '/shifts': <Shifts />, '/import': <ImportAccounts />, '/vault': <Vault />, '/statements': <Statements />, '/company': <Funds />, '/onboarding': <Onboarding />, '/repairs': <Repairs />,
 }
 
 function Gate() {

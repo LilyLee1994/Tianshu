@@ -1,3 +1,4 @@
+import { useAuth } from '../lib/auth'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { callApi } from '../lib/api'
@@ -118,7 +119,8 @@ function LinkPanel() {
 }
 
 // ===== 合并重复房源：同一套房在系统里建了多条档案时，把它们合成一条 =====
-function MergePanel() {
+export function MergePanel({ mineOnly = false }: { mineOnly?: boolean }) {
+  const { profile } = useAuth()
   const [props, setProps] = useState<{ id: number; name: string; hostaway_id: number | null }[]>([])
   const [target, setTarget] = useState('')
   const [source, setSource] = useState('')
@@ -126,7 +128,11 @@ function MergePanel() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
-  useEffect(() => { supabase.from('properties').select('id, name, hostaway_id').order('name').limit(2000).then(({ data }) => setProps((data ?? []) as never)) }, [msg])
+  useEffect(() => {
+    let q = supabase.from('properties').select('id, name, hostaway_id').order('name').limit(2000)
+    if (mineOnly && profile?.id) q = q.eq('assistant_id', profile.id)   // 助理只能合并分配给自己的房源
+    q.then(({ data }) => setProps((data ?? []) as never))
+  }, [msg, mineOnly, profile?.id])
   const nm = (id: string) => props.find((p) => String(p.id) === id)?.name ?? ''
   const go = async () => {
     setBusy(true); setErr(''); setMsg('')

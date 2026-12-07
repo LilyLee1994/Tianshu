@@ -15,6 +15,7 @@ export const NAV: { to: string; label: string; roles: Role[]; icon: string; g: n
   { to: '/orders', label: '清洁单', roles: NO_FIN, icon: 'orders', g: 1 },
   { to: '/repairs', label: '维修', roles: ['admin', 'assistant', 'ops', 'finance'], icon: 'repairs', g: 1 },
   { to: '/onboarding', label: '新房源上线', roles: WITH_ONB, icon: 'onboarding', g: 1 },
+  { to: '/merge', label: '合并重复房源', roles: ['assistant'], icon: 'data', g: 1 },
   { to: '/alerts', label: '订单异常', roles: NO_FIN, icon: 'alerts', g: 2 },
   { to: '/claims', label: '索赔', roles: NO_FIN, icon: 'claims', g: 2 },
   { to: '/reviews', label: '差评', roles: NO_FIN, icon: 'reviews', g: 2 },
