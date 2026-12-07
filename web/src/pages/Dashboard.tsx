@@ -107,7 +107,6 @@ export default function Dashboard() {
   }, [profile?.id, profile?.role])
   const whoOf = (text: string) => owners.find((o) => text.includes(o.name))?.who
   const { tasks, people, err: taskErr, setErr: setTaskErr, load: loadTasks } = useTasks()
-  const [stats, setStats] = useState({ pending: 0, doing: 0, incomplete: 0 })
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -316,7 +315,7 @@ export default function Dashboard() {
       const snRows = (snRes.error ? [] : (snRes.data ?? [])) as { key: string; until: string; note: string | null }[]
       const hidden = new Set(snRows.filter((x) => x.until >= todayS).map((x) => x.key))
       for (let i = t.length - 1; i >= 0; i--) if (t[i].key && hidden.has(t[i].key!)) t.splice(i, 1)
-      setTodos(profile?.role === 'finance' ? t.filter((x) => x.tag === '特殊折扣待平账') : profile?.role === 'onboarding' ? t.filter((x) => ['上线流程', '可上线', '合同', '到期', '排班', '交接'].includes(x.tag)) : t); setStats({ pending, doing, incomplete }); setLoading(false)
+      setTodos(profile?.role === 'finance' ? t.filter((x) => x.tag === '特殊折扣待平账') : profile?.role === 'onboarding' ? t.filter((x) => ['上线流程', '可上线', '合同', '到期', '排班', '交接'].includes(x.tag)) : t); void [pending, doing, incomplete]; setLoading(false)
     })
   }, [])
 
@@ -335,11 +334,6 @@ export default function Dashboard() {
     <div>
       <h1>总览</h1>
       <div className="top-row">
-      {profile?.role !== 'finance' && profile?.role !== 'onboarding' && <div className="stats">
-        <div className="stat"><div className="n">{stats.pending}</div>待派单 / 待确认费用</div>
-        <div className="stat"><div className="n">{stats.doing}</div>进行中的工单</div>
-        <div className="stat"><div className="n">{stats.incomplete}</div>待登记完整的合同</div>
-      </div>}
       {profile?.role && ['admin', 'assistant', 'ops', 'onboarding'].includes(profile.role) && <DutyCard />}
       </div>
       {profile?.role === 'admin' && (
