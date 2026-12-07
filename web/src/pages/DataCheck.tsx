@@ -159,7 +159,9 @@ export function MergePanel({ mineOnly = false }: { mineOnly?: boolean }) {
       const sorted = [...list].sort((a, b) => Number(!!b.assistant_id) - Number(!!a.assistant_id) || Number(hasSuf(a.name)) - Number(hasSuf(b.name)) || a.name.length - b.name.length)
       for (const src of sorted.slice(1)) out.push({ keep: sorted[0], src })
     }
-    return out
+    // 按负责人的名字排序（未分配的排最后），同一个人的再按房源名字排
+    const who = (p: (typeof props)[number]) => whoName(p) || '\uffff'
+    return out.sort((a, b) => who(a.keep).localeCompare(who(b.keep)) || a.keep.name.localeCompare(b.keep.name) || a.src.name.localeCompare(b.src.name))
   })()
   return (
     <section className="card" style={{ marginBottom: 16 }}>
