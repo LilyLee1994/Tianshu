@@ -78,11 +78,11 @@ async function cleaningRun(db: ReturnType<typeof adminClient>) {
   return { date: tomorrow, reservationsRefreshed: rows.length, cleaning }
 }
 
-// 临时单提醒：今天、明天入住的订单里，出现了系统之前没有的新订单（当天或临近才订进来），
+// 临时单提醒：今天入住的订单里，出现了系统之前没有的新订单（当天才订进来），
 // 立刻记一条“临时单”提醒（首页待办 + 订单异常页），并发到企业微信助理群，同时补生成“明天退房”的清洁单。
 // 两个入口共用：Hostaway 一有新订单就通知我们（webhook，实时）；GitHub 每 20 分钟再扫一遍兜底。
 async function ingestFresh(db: ReturnType<typeof adminClient>, list: any[]) {
-  const today = sydneyToday(), tomorrow = addDays(today, 1)
+  const today = sydneyToday()
   const { data: props } = await db.from('properties').select('id, name, hostaway_id, assistant:profiles!assistant_id(name)').not('hostaway_id', 'is', null)
   const byHost = new Map((props ?? []).map((p) => [Number(p.hostaway_id), p.id as number]))
   ;(await extraListings(db)).map.forEach((pid, hid) => { if (!byHost.has(hid)) byHost.set(hid, pid) })
@@ -93,30 +93,30 @@ async function ingestFresh(db: ReturnType<typeof adminClient>, list: any[]) {
   for (let i = 0; i < rows.length; i += 200) await db.from('reservations').upsert(rows.slice(i, i + 200), { onConflict: 'id' })
   const stopSet = await stoppedIds(db)
   const nameOf = new Map((props ?? []).map((p) => [p.id as number, { name: String(p.name), who: (Array.isArray(p.assistant) ? p.assistant[0]?.name : (p.assistant as { name?: string } | null)?.name) ?? '' }]))
-  const fresh = rows.filter((r) => r.property_id && !known.has(r.id) && active(r.status) && !stopSet.has(r.property_id) && !!r.arrival_date && r.arrival_date >= today && r.arrival_date <= tomorrow && (!r.reserved_at || String(r.reserved_at).slice(0, 10) >= addDays(today, -1)))
+  const fresh = rows.filter((r) => r.property_id && !known.has(r.id) && active(r.status) && !stopSet.has(r.property_id) && !!r.arrival_date && r.arrival_date === today && (!r.reserved_at || String(r.reserved_at).slice(0, 10) >= addDays(today, -1)))
   let notified = 0
   if (fresh.length) {
     const out = fresh.map((r) => {
       const n = nameOf.get(r.property_id as number)
-      return { reservation_id: r.id, kind: '临时单', property_id: r.property_id as number, detail: `${r.arrival_date === today ? '今天' : '明天'}入住（${r.arrival_date}～${r.departure_date}，${r.nights ?? '?'} 晚，${r.channel_name ?? ''}${r.guest_name ? ` · ${r.guest_name}` : ''}），${n?.name ?? ''} 临时订进来，请确认清洁和接待安排` }
+      return { reservation_id: r.id, kind: '临时单', property_id: r.property_id as number, detail: `今天入住（${r.arrival_date}～${r.departure_date}，${r.nights ?? '?'} 晚，${r.channel_name ?? ''}${r.guest_name ? ` · ${r.guest_name}` : ''}），${n?.name ?? ''} 临时订进来，请确认清洁和接待安排` }
     })
     const { data: ins, error } = await db.from('order_alerts').upsert(out, { onConflict: 'reservation_id,kind', ignoreDuplicates: true }).select('reservation_id')
     if (error) return { error: error.message }
     const added = new Set((ins ?? []).map((x) => Number(x.reservation_id)))
     const lines = fresh.filter((r) => added.has(r.id)).map((r) => {
       const n = nameOf.get(r.property_id as number)
-      return `> ${n?.name ?? ''}${n?.who ? `（${n.who}）` : ''}：${r.arrival_date === today ? '**今天**' : '明天'}入住，${r.arrival_date}～${r.departure_date}，${r.nights ?? '?'} 晚，${r.channel_name ?? ''}`
+      return `> ${n?.name ?? ''}${n?.who ? `（${n.who}）` : ''}：**今天**入住，${r.arrival_date}～${r.departure_date}，${r.nights ?? '?'} 晚，${r.channel_name ?? ''}`
     })
-    if (lines.length) { const r = await notifyGroup(db, 'assistant', `临时单提醒（${lines.length} 单）`, ['今明两天入住的新订单，请确认清洁和接待：', ...lines]); if (r.ok) notified = lines.length }
+    if (lines.length) { const r = await notifyGroup(db, 'assistant', `临时单提醒（${lines.length} 单）`, ['今天入住的新订单，请确认清洁和接待：', ...lines]); if (r.ok) notified = lines.length }
   }
   const cleaning = await autoCleaning(db, today)
   return { date: today, fetched: rows.length, newLastMinute: fresh.length, notified, cleaning }
 }
 
 async function recentRun(db: ReturnType<typeof adminClient>) {
-  const today = sydneyToday(), tomorrow = addDays(today, 1)
+  const today = sydneyToday()
   const t = await hostawayToken()
-  return ingestFresh(db, await hostawayAll(t, `/reservations?arrivalStartDate=${today}&arrivalEndDate=${tomorrow}`, 10))
+  return ingestFresh(db, await hostawayAll(t, `/reservations?arrivalStartDate=${today}&arrivalEndDate=${today}`, 10))
 }
 
 // Hostaway 推送（webhook）：有新订单 / 订单变更就来这里。只取订单号，再回 Hostaway 取一遍最新的订单详情，不直接信推送内容。
