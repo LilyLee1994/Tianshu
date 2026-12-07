@@ -22,7 +22,7 @@ const dayStr = (m: string, d: number) => `${m}-${pad(d)}`
 const NEXT: Record<string, Kind | undefined> = { '': '休息', 休息: '居家', 居家: undefined }
 
 type Plan = Record<number, Kind> // 日 → 类型
-const BLOCKS = ['上午', '下午', '晚上']   // 电话客服的时段，要改时间段告诉开发
+const BLOCKS = ['全天']   // 电话客服按整天排（数据库里的值是“全天”）
 type Phone = Record<number, string[]>   // 日 → 当天值电话的时段
 
 export default function Shifts() {
@@ -142,7 +142,7 @@ export default function Shifts() {
           <p>休息 <b>{nRest}</b>/4 · 居家办公 <b>{nHome}</b>/4 <span className="muted small">　点日期切换：空 → 休息 → 居家 → 空</span></p>
           <div style={{ margin: '4px 0 14px' }}>
             <b>电话客服（额外的工作）</b>
-            <span className="muted small">　选自己要接电话的日子和时段，休息、居家的那天不能选。不接电话就不用选。</span>
+            <span className="muted small">　选自己整天接电话的日子，休息、居家的那天不能选。不接电话就不用选。</span>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6, maxWidth: 720, margin: '8px 0' }}>
               {['一', '二', '三', '四', '五', '六', '日'].map((w) => <div key={w} className="muted small" style={{ textAlign: 'center' }}>{w}</div>)}
               {cells.map((d, i) => d === 0 ? <div key={i} /> : (
@@ -155,13 +155,13 @@ export default function Shifts() {
                           const on = !!myPhone[d]?.includes(b)
                           return <button key={b} type="button" data-nopending disabled={locked} className={on ? 'primary' : 'ghost'}
                             onClick={() => setMyPhone((p) => { const cur = p[d] ?? []; const nx = on ? cur.filter((x) => x !== b) : [...cur, b]; const n = { ...p }; if (nx.length) n[d] = nx; else delete n[d]; return n })}
-                            style={{ minHeight: 22, padding: '0 4px', fontSize: 11, borderRadius: 999 }}>{b}</button>
+                            style={{ minHeight: 22, padding: '0 4px', fontSize: 11, borderRadius: 999 }}>电话客服</button>
                         })}
                       </div>}
                 </div>
               ))}
             </div>
-            <p className="small" style={{ margin: 0 }}>已选 {Object.values(myPhone).reduce((n, b) => n + b.length, 0)} 个电话客服时段。</p>
+            <p className="small" style={{ margin: 0 }}>已选 {Object.keys(myPhone).length} 天电话客服。</p>
           </div>
           {me && (<>
             <div className="btn-row" style={{ alignItems: 'center' }}>
@@ -252,19 +252,19 @@ export default function Shifts() {
           </div>
         )}
         <div style={{ marginTop: 14 }}>
-          <b>电话客服排班</b><span className="muted small">　每个时段是谁在接电话（已提交的才会显示）</span>
+          <b>电话客服排班</b><span className="muted small">　每天是谁在接电话（已提交的才会显示）</span>
           <div className="table-wrap" style={{ border: 0, marginTop: 6 }}>
             <table style={{ minWidth: 1500 }}>
-              <thead><tr><th>时段</th>{days.map((d) => <th key={d} style={{ padding: '6px 2px', textAlign: 'center' }}>{d}</th>)}</tr></thead>
+              <thead><tr><th>日期</th>{days.map((d) => <th key={d} style={{ padding: '6px 2px', textAlign: 'center' }}>{d}</th>)}</tr></thead>
               <tbody>{BLOCKS.map((b) => (
                 <tr key={b}>
-                  <td>{b}</td>
+                  <td>当天接电话的人</td>
                   {days.map((d) => { const who = team.filter((t) => phones[t.id]?.[d]?.includes(b)).map((t) => t.name); return <td key={d} title={who.join('、')} style={{ textAlign: 'center', padding: '2px', fontSize: 12, background: who.length ? '#e6f4ea' : undefined, color: who.length ? '#1f6b34' : '#b9c7be' }}>{who.length ? who.map((n) => n.slice(0, 2)).join(' ') : '·'}</td> })}
                 </tr>
               ))}</tbody>
             </table>
           </div>
-          <p className="muted small" style={{ margin: '4px 0 0' }}>绿色是有人值，灰点是这个时段暂时没人接电话。把鼠标移到格子上能看到全名。</p>
+          <p className="muted small" style={{ margin: '4px 0 0' }}>绿色是有人值，灰点是这天暂时没人接电话。把鼠标移到格子上能看到全名。</p>
         </div>
         {isAdmin ? <p className="muted small">点格子切换：空 → 休 → 居 → 空，管理员可以直接改，不受锁定限制。红框表示和搭档同一天休息，需要调整；在岗人数红色表示当天没人在岗。</p> : <p className="muted small">休 = 休息，居 = 居家办公。红框表示和搭档同一天休息；表里没填的人是还没提交。</p>}
         {isAdmin && !team.length && <p className="muted pad">还没有客服助理账号。</p>}

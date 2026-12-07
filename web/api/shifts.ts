@@ -9,7 +9,7 @@ function openMonth(): string {
 }
 const isMonth = (m: unknown) => typeof m === 'string' && /^\d{4}-\d{2}$/.test(m)
 const nextMonth = (m: string) => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, '0')}-01` }
-const PHONE_BLOCKS = ['上午', '下午', '晚上']
+const PHONE_BLOCKS = ['全天']
 const inMonth = (d: unknown, m: string) => typeof d === 'string' && d.startsWith(`${m}-`) && !Number.isNaN(Date.parse(d))
 
 export default async function handler(req: Req, res: Res) {
@@ -30,10 +30,10 @@ export default async function handler(req: Req, res: Res) {
       if (![...R, ...H].every((d) => inMonth(d, month))) return res.status(400).json({ error: '有日期不在这个月内。' })
       if (new Set(R).size !== 4 || new Set(H).size !== 4) return res.status(400).json({ error: `必须正好选 4 天休息和 4 天居家办公才能提交（现在是休息 ${new Set(R).size} 天、居家 ${new Set(H).size} 天）。` })
       if (R.some((d) => H.includes(d))) return res.status(400).json({ error: '同一天不能既休息又居家。' })
-      // 电话客服（额外的工作）：日期要在这个月内、时段合法，而且不能排在自己休息或居家的那天
+      // 电话客服（额外的工作）：日期要在这个月内，而且不能排在自己休息或居家的那天
       const P: { date: string; block: string }[] = Array.isArray(phone) ? phone : []
       for (const x of P) {
-        if (!inMonth(x?.date, month) || !PHONE_BLOCKS.includes(x?.block)) return res.status(400).json({ error: '电话客服排班的日期或时段不对。' })
+        if (!inMonth(x?.date, month) || !PHONE_BLOCKS.includes(x?.block)) return res.status(400).json({ error: '电话客服排班的日期不对。' })
         if (R.includes(x.date) || H.includes(x.date)) return res.status(400).json({ error: `${x.date.slice(5)} 是休息或居家日，不能排电话客服。` })
       }
       const { data: m } = await db.from('shift_months').select('status').eq('user_id', c.id).eq('month', `${month}-01`).maybeSingle()

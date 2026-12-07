@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
-const BLOCKS = ['上午', '下午', '晚上']
+const BLOCKS = ['全天']
 const sydney = (offset: number) => {
   const d = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' }) + 'T00:00:00Z')
   d.setUTCDate(d.getUTCDate() + offset)
@@ -42,13 +42,9 @@ export default function DutyCard() {
     <div className="duty">
       <div className="duty-box">
         <h3>今天电话客服<span className="muted small">　{md(today)}（悉尼）</span></h3>
-        <div className="duty-blocks">
-          {BLOCKS.map((b) => (
-            <div key={b} className="duty-block">
-              <span className="duty-k">{b}</span>
-              <span>{data.phone[b].length ? data.phone[b].join('、') : <span className="muted">暂无人</span>}</span>
-            </div>
-          ))}
+        <div className="duty-chips">
+          {data.phone['全天'].map((n) => <span key={n} className="chip green">{n}</span>)}
+          {!data.phone['全天'].length && <span className="muted">今天没有安排电话客服</span>}
         </div>
       </div>
       <div className="duty-box">
