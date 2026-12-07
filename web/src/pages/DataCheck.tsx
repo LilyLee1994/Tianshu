@@ -85,7 +85,7 @@ function LinkPanel() {
       <p className="muted small">同步是按房源名字自动配对的，名字对不上的会留在这里。选好对应的房源档案、点“配对”，这套房的订单和评价就会归到它名下；如果系统里根本没有这套房，点“新建档案”，会按 Hostaway 里的名字新建一条。已经系统推荐了名字最像的，请核对后再点。</p>
       <button className="primary small-btn" onClick={load} disabled={busy}>{busy ? '读取中，约十几秒…' : data ? '重新读取' : '读取对不上的房源'}</button>
       {err && <p className="error">{err}</p>}
-      {msg && <p className="small" style={{ color: '#0a7a56' }}>{msg}</p>}
+      {msg && <p className="small" style={{ color: '#0a7a56', whiteSpace: 'pre-line' }}>{msg}</p>}
       {data && (
         <>
           <p className="muted small">Hostaway 一共 {data.total} 套房源；没关联档案的有 {data.hostaway.length} 套；档案里还没关联 Hostaway 的有 {data.unlinked.length} 套。</p>
@@ -140,8 +140,15 @@ export function MergePanel({ mineOnly = false }: { mineOnly?: boolean }) {
     const { data, error } = await supabase.rpc('merge_properties', { p_target: Number(tid), p_source: Number(sid) })
     setBusy(false); setSure(false); setSureKey('')
     if (error) { setErr(/schema cache|does not exist/i.test(error.message) ? `函数还没生效：${error.message}（跑过迁移 079 后在 SQL Editor 再执行 notify pgrst, 'reload schema'; 刷新接口缓存）` : error.message); return }
-    const parts = Object.entries((data ?? {}) as Record<string, { moved: number; skipped: number }>).map(([t, v]) => `${t.replace('public.', '')} ${v.moved}${v.skipped ? `（${v.skipped} 条冲突未移动）` : ''}`)
-    setMsg(`已把「${nm(sid)}」合并到「${nm(tid)}」。移动的数据：${parts.join('、') || '无'}`)
+    const NAMES: Record<string, string> = { reviews: '评价', reservations: '订单', owner_statements: '房东结算', property_details: '房源基本情况', property_contracts: '合同信息', calendar_snapshots: '日历数据', work_orders: '工单', claims: '索赔', ledger: '款项记录', cleaning_fees: '清洁费', property_account_info: '账号信息', onboarding_steps: '上线步骤', handover_notes: '交接备注', todo_snoozes: '暂不提醒记录', property_listings: '其他 listing' }
+    const entries = Object.entries((data ?? {}) as Record<string, { moved: number; skipped: number }>).map(([t, v]) => ({ name: NAMES[t.replace('public.', '')] ?? t.replace('public.', ''), ...v }))
+    const moved = entries.filter((e) => e.moved > 0).map((e) => `${e.name} ${e.moved} 条`)
+    const dropped = entries.filter((e) => e.skipped > 0).map((e) => `${e.name} ${e.skipped} 条`)
+    setMsg([
+      `已把「${nm(sid)}」合并到「${nm(tid)}」，「${nm(sid)}」这条档案已删除。`,
+      moved.length ? `已转到「${nm(tid)}」名下：${moved.join('、')}。` : `没有需要转移的数据。`,
+      dropped.length ? `没有转移（「${nm(tid)}」自己已经有了，以它的为准，被并入的那份已丢弃）：${dropped.join('、')}。` : '',
+    ].filter(Boolean).join('\n'))
     setTarget(''); setSource('')
   }
   const go = () => run(target, source)
