@@ -15,7 +15,7 @@ import { coveredAssistantIds } from '../lib/cover'
 import { useTasks, TaskNote, AddTask, taskLevel } from './TaskList'
 
 type Lv = 'red' | 'orange' | 'yellow' | 'blue'
-interface Todo { tag: string; text: string; to: string; cls: string; lv: Lv; key?: string; ack?: { rid: number; kind: string } }
+interface Todo { tag: string; text: string; to: string; cls: string; lv: Lv; key?: string; ack?: { rid: number; kind: string }; claim?: number }
 const LV: { k: Lv; label: string; hint: string }[] = [
   { k: 'red', label: '紧急', hint: '差评、订单异常、待派单、合同 7 天内到期、优先级高的待办' },
   { k: 'orange', label: '尽快', hint: '索赔待提交、确认费用、通知房东、明天入住但清洁没完成、特殊折扣待平账、合同 30 天内到期、已过期的待办' },
@@ -79,6 +79,17 @@ export default function Dashboard() {
     setTodos((cur) => cur.filter((x) => x.key !== key))
     setLeaving((x) => { const n = new Set(x); n.delete(key); return n })
   }
+  // 认领没有负责助理的房源
+  const claimProp = async (t: Todo) => {
+    if (!t.claim || !t.key) return
+    const key = t.key
+    setSnoozeErr(''); setLeaving((x) => new Set(x).add(key))
+    const [{ data, error }] = await Promise.all([supabase.rpc('claim_property', { p_property: t.claim }), new Promise((r) => setTimeout(r, 300))])
+    if (error) { setLeaving((x) => { const n = new Set(x); n.delete(key); return n }); setSnoozeErr(/schema cache|does not exist/i.test(error.message) ? `函数还没生效：${error.message}` : error.message); return }
+    if (data === false) setSnoozeErr('这套房已经有人认领了。')
+    setTodos((cur) => cur.filter((x) => x.key !== key))
+    setLeaving((x) => { const n = new Set(x); n.delete(key); return n })
+  }
   // “Hostaway 房源没对上”：同步记录里是同步那一刻的结果，这里再按现在的关联情况实时核对一遍
   const [unmatched, setUnmatched] = useState<string[] | null>(null)
   useEffect(() => {
@@ -122,6 +133,7 @@ export default function Dashboard() {
       rs: go(supabase.from('reservations').select('property_id').eq('arrival_date', tomorrowD).not('property_id', 'is', null)
         .not('status', 'in', '(cancelled,declined,expired,inquiry,inquiryPreapproved,inquiryDenied,inquiryTimedout,inquiryNotPossible,ownerStay)')),
       sn: go(supabase.from('todo_snoozes').select('key, until, note')),
+      un: go(supabase.from('properties').select('id, name, property_contracts(base_status)').is('assistant_id', null).limit(500)),
       restTmr: go(supabase.from('shifts').select('user_id').eq('date', tomorrowD).eq('kind', '休息')),
       team: go(supabase.from('profiles').select('id, name, partner_id, backup_id').in('role', ['assistant', 'onboarding']).eq('active', true)),
       // 房源不可订检查：房源、停用名单、同步记录同时查；日历在数据库里按房源汇总，只回传一行一个房源
@@ -290,6 +302,15 @@ export default function Dashboard() {
         const hint = c.status === '待提交' ? '还没联系客人' : c.status === '联系客人中' ? '联系客人中，等结果' : c.status === '已提交平台' ? `已提交 ${c.platform}，等回复` : `${c.platform} 处理中，等结果`
         t.push({ tag: '索赔', text: `${tagOf(c.property?.assistant_id)}${c.property?.name} · ${c.content}，${hint}`, to: `/claims?id=${c.id}`, cls: 'amber', lv: c.status === '已提交平台' || c.status === '平台处理中' ? 'yellow' : 'orange' })
       }
+      // 还没有负责助理的房源（Hostaway 新上的）：所有助理都能看到，谁负责谁点“是我的房源”认领
+      if (profile?.role === 'assistant' || profile?.role === 'admin') {
+        const un = await pre.un
+        for (const x of (un.error ? [] : (un.data ?? [])) as unknown as { id: number; name: string; property_contracts: { base_status: string } | { base_status: string }[] | null }[]) {
+          const bs = Array.isArray(x.property_contracts) ? x.property_contracts[0]?.base_status : x.property_contracts?.base_status
+          if (bs === '已停止' || /不做|old|long|back ?up|备用|暂时关闭|对账/i.test(x.name)) continue
+          t.push({ tag: '未分配', text: `${x.name} 还没有分配负责助理${profile.role === 'assistant' ? '，是你负责的房源吗？' : '。'}`, to: `/properties?id=${x.id}`, cls: 'amber', lv: 'orange', key: `claim:${x.id}`, ...(profile.role === 'assistant' ? { claim: x.id } : {}) })
+        }
+      }
       // 交接提醒：明天有人休息，提前一天提醒“休息的人”留交接备注，也提醒“代班的人”提前和她交接
       if (profile?.role === 'assistant' || profile?.role === 'onboarding') {
         const [rt, tm] = await Promise.all([pre.restTmr, pre.team])
@@ -325,8 +346,9 @@ export default function Dashboard() {
               <span className="note-tag">{t.tag}</span>
               <span className="note-text">{t.text}</span>
               {whoOf(t.text) && <span className="note-who">负责助理：{whoOf(t.text)}</span>}
+              {t.claim && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button title="确认这套房由你负责，认领后它的待办、订单异常、差评都会出现在你的总览里" onClick={() => claimProp(t)}>是我的房源</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
               {t.ack && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button title="已经看过并安排好了，这条提醒就不再显示" onClick={() => confirmAlert(t)}>已确认</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
-              {t.key && !t.ack && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button title="这套房确认就是这样（比如房东自住），15 天内不再出现这条提醒，到期后自动恢复检查" onClick={() => snooze(t)}>已确认，15 天内不再提醒</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
+              {t.key && !t.ack && !t.claim && !t.key.startsWith('claim:') && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button title="这套房确认就是这样（比如房东自住），15 天内不再出现这条提醒，到期后自动恢复检查" onClick={() => snooze(t)}>已确认，15 天内不再提醒</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
             </div>
   )
 
