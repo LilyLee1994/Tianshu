@@ -34,6 +34,7 @@ export default function Dashboard() {
   // 管理员等非助理角色：待办卡片上标出负责这套房的助理（按房源名匹配，取最长匹配）
   const [snoozeErr, setSnoozeErr] = useState('')
   const [leaving, setLeaving] = useState<Set<string>>(new Set())
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())   // 展开的“同类待办”分组
   // 卡片被移走后，剩下的卡片平滑滑到新位置（FLIP）
   const pos = useRef(new Map<string, DOMRect>())
   useLayoutEffect(() => {
@@ -273,6 +274,15 @@ export default function Dashboard() {
   }, [])
 
   if (loading) return <Loading />
+  const card = (t: Todo, i: number) => (
+            <div key={`s${t.lv}${i}`} data-k={t.key ?? `${t.tag}|${t.text}`} role="button" tabIndex={0} className={`note ${t.lv}${t.key && leaving.has(t.key) ? ' leaving' : ''}`} onClick={() => nav(t.to)} onKeyDown={(e) => { if (e.key === 'Enter') nav(t.to) }}>
+              <span className="note-tag">{t.tag}</span>
+              <span className="note-text">{t.text}</span>
+              {whoOf(t.text) && <span className="note-who">负责助理：{whoOf(t.text)}</span>}
+              {t.key && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button title="这套房确认就是这样（比如房东自住），15 天内不再出现这条提醒，到期后自动恢复检查" onClick={() => snooze(t)}>已确认，15 天内不再提醒</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
+            </div>
+  )
+
   return (
     <div>
       <h1>总览</h1>
@@ -295,14 +305,30 @@ export default function Dashboard() {
       {taskErr && <p className="error">{taskErr}</p>}
       <div className="notes">
         {[...LV.map((l) => l.k)].flatMap((k) => [
-          ...todos.filter((t) => t.lv === k).map((t, i) => (
-            <div key={`s${k}${i}`} data-k={t.key ?? `${t.tag}|${t.text}`} role="button" tabIndex={0} className={`note ${t.lv}${t.key && leaving.has(t.key) ? ' leaving' : ''}`} onClick={() => nav(t.to)} onKeyDown={(e) => { if (e.key === 'Enter') nav(t.to) }}>
-              <span className="note-tag">{t.tag}</span>
-              <span className="note-text">{t.text}</span>
-              {whoOf(t.text) && <span className="note-who">负责助理：{whoOf(t.text)}</span>}
-              {t.key && <span className="note-snooze" onClick={(e) => e.stopPropagation()}><button title="这套房确认就是这样（比如房东自住），15 天内不再出现这条提醒，到期后自动恢复检查" onClick={() => snooze(t)}>已确认，15 天内不再提醒</button>{snoozeErr && <span className="small" style={{ color: '#b3261e' }}>{snoozeErr}</span>}</span>}
-            </div>
-          )),
+          ...(() => {
+            const cur = todos.filter((t) => t.lv === k)
+            const cnt = new Map<string, number>()
+            cur.forEach((t) => cnt.set(t.tag, (cnt.get(t.tag) ?? 0) + 1))
+            const seen = new Set<string>()
+            const out: React.ReactNode[] = []
+            cur.forEach((t, i) => {
+              const gk = `${k}|${t.tag}`
+              const big = (cnt.get(t.tag) ?? 0) >= 3   // 同一类 3 条以上就折叠成一张
+              const toggle = () => setOpenGroups((o) => { const n = new Set(o); if (n.has(gk)) n.delete(gk); else n.add(gk); return n })
+              if (big && !seen.has(gk)) {
+                seen.add(gk)
+                out.push(
+                  <div key={`g${gk}`} role="button" tabIndex={0} className={`note ${t.lv}`} onClick={toggle} onKeyDown={(e) => { if (e.key === 'Enter') toggle() }}>
+                    <span className="note-tag">{t.tag}</span>
+                    <span className="note-text">共 {cnt.get(t.tag)} 条{openGroups.has(gk) ? '，点击收起' : '，点击展开查看'}</span>
+                  </div>
+                )
+              }
+              if (big && !openGroups.has(gk)) return
+              out.push(card(t, i))
+            })
+            return out
+          })(),
           ...tasks.filter((t) => taskLevel(t) === k).sort((a, b) => a.due_at.localeCompare(b.due_at)).map((t) => <TaskNote key={`t${t.id}`} t={t} onChanged={loadTasks} onErr={setTaskErr} />),
         ])}
         {profile?.role === 'admin' && unmatched && unmatched.length > 0 && (
