@@ -23,7 +23,7 @@ export default async function handler(req: Req, res: Res) {
 
     // 本人提交下月（或当月）的休息日和居家办公日，提交后锁定
     if (action === 'submit') {
-      if (c.role !== 'assistant') return res.status(403).json({ error: '只有客服助理需要填排班。' })
+      if (c.role !== 'assistant' && c.role !== 'onboarding') return res.status(403).json({ error: '只有客服助理和上线专员需要填排班。' })
       if (!isMonth(month)) return res.status(400).json({ error: '月份格式不对。' })
       if (month > openMonth()) return res.status(400).json({ error: `${month} 的排班要等上个月 ${SYD_OPEN_DAY} 号才开放填写。` })
       const R: string[] = Array.isArray(rest) ? rest : [], H: string[] = Array.isArray(home) ? home : []
@@ -45,7 +45,7 @@ export default async function handler(req: Req, res: Res) {
         if (pid && pid === bid) return res.status(400).json({ error: '搭档和备选不能是同一个人。' })
         for (const id of [pid, bid].filter(Boolean)) {
           const { data: pr } = await db.from('profiles').select('role, active').eq('id', id).maybeSingle()
-          if (!pr || pr.role !== 'assistant' || !pr.active) return res.status(400).json({ error: '搭档只能选在职的客服助理。' })
+          if (!pr || (pr.role !== 'assistant' && pr.role !== 'onboarding') || !pr.active) return res.status(400).json({ error: '搭档只能选在职的客服助理或上线专员。' })
         }
         const { error: pe } = await db.from('profiles').update({ partner_id: pid, backup_id: bid }).eq('id', c.id)
         if (pe) return res.status(500).json({ error: pe.message })
@@ -83,7 +83,7 @@ export default async function handler(req: Req, res: Res) {
       if (partner_id && partner_id === backup_id) return res.status(400).json({ error: '搭档和备选不能是同一个人。' })
       for (const id of [partner_id, backup_id].filter(Boolean)) {
         const { data: pr } = await db.from('profiles').select('role, active').eq('id', id).maybeSingle()
-        if (!pr || pr.role !== 'assistant' || !pr.active) return res.status(400).json({ error: '搭档只能选在职的客服助理。' })
+        if (!pr || (pr.role !== 'assistant' && pr.role !== 'onboarding') || !pr.active) return res.status(400).json({ error: '搭档只能选在职的客服助理或上线专员。' })
       }
       const { error } = await db.from('profiles').update({ partner_id: partner_id || null, backup_id: backup_id || null }).eq('id', target)
       if (error) return res.status(500).json({ error: error.message })

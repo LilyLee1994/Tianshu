@@ -16,7 +16,7 @@ export default function DutyCard() {
   useEffect(() => {
     (async () => {
       const [p, ph] = await Promise.all([
-        supabase.from('profiles').select('id, name').eq('role', 'assistant').eq('active', true),
+        supabase.from('profiles').select('id, name').in('role', ['assistant', 'onboarding']).eq('active', true),
         supabase.from('phone_shifts').select('user_id, date').in('date', [today, tomorrow]),
       ])
       const nameOf = new Map(((p.data ?? []) as { id: string; name: string }[]).map((x) => [x.id, x.name]))

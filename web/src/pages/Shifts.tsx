@@ -27,7 +27,7 @@ type Phone = Record<number, string[]>   // 日 → 当天值电话的时段
 
 export default function Shifts() {
   const { profile } = useAuth()
-  const isAssistant = profile?.role === 'assistant'
+  const isAssistant = profile?.role === 'assistant' || profile?.role === 'onboarding'
   const isAdmin = profile?.role === 'admin'
   const [month, setMonth] = useState(openMonth())
   const [team, setTeam] = useState<Member[]>([])
@@ -46,7 +46,7 @@ export default function Shifts() {
   const load = useCallback(async () => {
     const from = `${month}-01`, last = dayStr(month, daysIn(month))
     const [p, s, m, r, ph] = await Promise.all([
-      supabase.from('profiles').select('id, name, partner_id, backup_id').eq('role', 'assistant').eq('active', true).order('name'),
+      supabase.from('profiles').select('id, name, partner_id, backup_id').in('role', ['assistant', 'onboarding']).eq('active', true).order('name'),
       supabase.from('shifts').select('user_id, date, kind').gte('date', from).lte('date', last).limit(5000),
       supabase.from('shift_months').select('user_id, status').eq('month', from),
       supabase.from('shift_requests').select('*').eq('month', from).eq('status', '待审批'),

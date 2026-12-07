@@ -5,7 +5,7 @@ import { supabase } from './supabase'
 export async function coveredAssistantIds(me: string): Promise<Set<string>> {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date())
   const [p, s] = await Promise.all([
-    supabase.from('profiles').select('id, partner_id, backup_id').eq('role', 'assistant').eq('active', true),
+    supabase.from('profiles').select('id, partner_id, backup_id').in('role', ['assistant', 'onboarding']).eq('active', true),
     supabase.from('shifts').select('user_id').eq('date', today).eq('kind', '休息'),
   ])
   const rest = new Set((s.data ?? []).map((x) => x.user_id as string))
