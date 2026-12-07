@@ -121,7 +121,8 @@ function LinkPanel() {
 // ===== 合并重复房源：同一套房在系统里建了多条档案时，把它们合成一条 =====
 export function MergePanel({ mineOnly = false }: { mineOnly?: boolean }) {
   const { profile } = useAuth()
-  const [props, setProps] = useState<{ id: number; name: string; hostaway_id: number | null }[]>([])
+  const [props, setProps] = useState<{ id: number; name: string; hostaway_id: number | null; assistant_id: string | null; assistant: { name: string } | { name: string }[] | null }[]>([])
+  const [sureKey, setSureKey] = useState('')
   const [target, setTarget] = useState('')
   const [source, setSource] = useState('')
   const [sure, setSure] = useState(false)
@@ -129,20 +130,37 @@ export function MergePanel({ mineOnly = false }: { mineOnly?: boolean }) {
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
   useEffect(() => {
-    let q = supabase.from('properties').select('id, name, hostaway_id').order('name').limit(2000)
+    let q = supabase.from('properties').select('id, name, hostaway_id, assistant_id, assistant:profiles!assistant_id(name)').order('name').limit(2000)
     if (mineOnly && profile?.id) q = q.eq('assistant_id', profile.id)   // 助理只能合并分配给自己的房源
     q.then(({ data }) => setProps((data ?? []) as never))
   }, [msg, mineOnly, profile?.id])
   const nm = (id: string) => props.find((p) => String(p.id) === id)?.name ?? ''
-  const go = async () => {
+  const run = async (tid: string, sid: string) => {
     setBusy(true); setErr(''); setMsg('')
-    const { data, error } = await supabase.rpc('merge_properties', { p_target: Number(target), p_source: Number(source) })
-    setBusy(false); setSure(false)
+    const { data, error } = await supabase.rpc('merge_properties', { p_target: Number(tid), p_source: Number(sid) })
+    setBusy(false); setSure(false); setSureKey('')
     if (error) { setErr(/schema cache|does not exist/i.test(error.message) ? `函数还没生效：${error.message}（跑过迁移 079 后在 SQL Editor 再执行 notify pgrst, 'reload schema'; 刷新接口缓存）` : error.message); return }
     const parts = Object.entries((data ?? {}) as Record<string, { moved: number; skipped: number }>).map(([t, v]) => `${t.replace('public.', '')} ${v.moved}${v.skipped ? `（${v.skipped} 条冲突未移动）` : ''}`)
-    setMsg(`已把「${nm(source)}」合并到「${nm(target)}」。移动的数据：${parts.join('、') || '无'}`)
+    setMsg(`已把「${nm(sid)}」合并到「${nm(tid)}」。移动的数据：${parts.join('、') || '无'}`)
     setTarget(''); setSource('')
   }
+  const go = () => run(target, source)
+  // 名字类似的房源：去掉 New / 最新 / Old / Long / 备用 这类后缀后，名字一样的归为一组，保留已分配助理、名字没有后缀、名字短的那条
+  const SUF = /\b(new|old|long|backup|back up)\b|最新|新版|新|备用/gi
+  const keyOf = (n: string) => n.toLowerCase().replace(SUF, ' ').replace(/[\s\-_()（）]+/g, ' ').trim()
+  const hasSuf = (n: string) => { SUF.lastIndex = 0; return SUF.test(n) }
+  const whoName = (p: { assistant: { name: string } | { name: string }[] | null }) => (Array.isArray(p.assistant) ? p.assistant[0]?.name : p.assistant?.name) ?? ''
+  const sugg = (() => {
+    const g = new Map<string, typeof props>()
+    for (const p of props) { const k = keyOf(p.name); if (k) g.set(k, [...(g.get(k) ?? []), p]) }
+    const out: { keep: (typeof props)[number]; src: (typeof props)[number] }[] = []
+    for (const list of g.values()) {
+      if (list.length < 2) continue
+      const sorted = [...list].sort((a, b) => Number(!!b.assistant_id) - Number(!!a.assistant_id) || Number(hasSuf(a.name)) - Number(hasSuf(b.name)) || a.name.length - b.name.length)
+      for (const src of sorted.slice(1)) out.push({ keep: sorted[0], src })
+    }
+    return out
+  })()
   return (
     <section className="card" style={{ marginBottom: 16 }}>
       <h3 style={{ marginTop: 0 }}>合并重复房源</h3>
@@ -154,6 +172,26 @@ export function MergePanel({ mineOnly = false }: { mineOnly?: boolean }) {
           ? <button className="primary small-btn" disabled={!target || !source} onClick={() => setSure(true)}>合并</button>
           : <><button className="primary small-btn" style={{ background: '#b3261e', borderColor: '#b3261e' }} disabled={busy} onClick={go}>{busy ? '合并中…' : `确认：把「${nm(source)}」并入「${nm(target)}」`}</button><button className="ghost" onClick={() => setSure(false)}>取消</button></>}
       </div>
+      {sugg.length > 0 && (
+        <div style={{ marginTop: 16 }}>
+          <b>名字类似的房源（{sugg.length}）</b><span className="muted small">　点「合并」就把右边并入左边；不是同一套房的不要点</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+            {sugg.map(({ keep, src }) => {
+              const k = `${keep.id}-${src.id}`
+              return (
+                <div key={k} className="btn-row" style={{ margin: 0, alignItems: 'center', gap: 10 }}>
+                  <span>保留 <b>{keep.name}</b> <span className="muted small">{whoName(keep) || '未分配'}</span></span>
+                  <span className="muted">←</span>
+                  <span>并入 <b>{src.name}</b> <span className="muted small">{whoName(src) || '未分配'}</span></span>
+                  {sureKey === k
+                    ? <><button className="primary small-btn" style={{ background: '#b3261e', borderColor: '#b3261e' }} disabled={busy} onClick={() => run(String(keep.id), String(src.id))}>{busy ? '合并中…' : '确认合并（不能撤销）'}</button><button className="ghost" onClick={() => setSureKey('')}>取消</button></>
+                    : <button className="primary small-btn" disabled={busy} onClick={() => setSureKey(k)}>合并</button>}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
       {err && <p className="error">{err}</p>}
       {msg && <p className="small" style={{ color: '#0a7a56' }}>{msg}</p>}
     </section>
