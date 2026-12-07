@@ -334,12 +334,14 @@ export default function Dashboard() {
   return (
     <div>
       <h1>总览</h1>
+      <div className="top-row">
       {profile?.role !== 'finance' && profile?.role !== 'onboarding' && <div className="stats">
         <div className="stat"><div className="n">{stats.pending}</div>待派单 / 待确认费用</div>
         <div className="stat"><div className="n">{stats.doing}</div>进行中的工单</div>
         <div className="stat"><div className="n">{stats.incomplete}</div>待登记完整的合同</div>
       </div>}
       {profile?.role && ['admin', 'assistant', 'ops', 'onboarding'].includes(profile.role) && <DutyCard />}
+      </div>
       {profile?.role === 'admin' && (
         <div className="card" style={{ marginBottom: 24 }}>
           <div className="title-row"><h3 style={{ margin: 0 }}>Hostaway 每日数据同步</h3><button className="ghost" disabled={sync.running} onClick={syncNow}>{sync.running ? '同步中…' : '立即同步一次'}</button></div>

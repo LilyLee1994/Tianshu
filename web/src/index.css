@@ -505,12 +505,8 @@ div.note { font: inherit; color: inherit; outline-offset: 2px; }
 .note.stack-open { min-height: 0; }
 @media (prefers-reduced-motion: reduce) { .note.stack { transition: none; } }
 
-/* 总览：值班卡 */
-.duty { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin: 0 0 24px; }
-.duty-box { background: #fff; border: 1px solid var(--line, #dfe9e3); border-radius: 14px; padding: 14px 16px; }
-.duty-box h3 { margin: 0 0 10px; font-size: 15px; }
-.duty-blocks { display: flex; flex-direction: column; gap: 6px; }
-.duty-block { display: flex; gap: 12px; align-items: baseline; font-size: 14px; }
-.duty-k { flex: 0 0 38px; color: #5d7a6c; font-size: 13px; }
-.duty-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.duty-chips .chip { margin-left: 0; }
+/* 总览：右上角值班小字 */
+.top-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.top-row .stats { flex: 1 1 auto; }
+.duty-mini { margin-left: auto; text-align: right; font-size: 13px; line-height: 1.8; color: #4b6b5b; padding-top: 4px; }
+.duty-mini b { color: #0b3b2e; font-weight: 600; }
