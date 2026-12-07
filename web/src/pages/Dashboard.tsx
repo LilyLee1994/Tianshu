@@ -111,6 +111,53 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    // 下面这些查询互相不依赖，一开始就一起发出去，不要等前面的查完再查
+    const go = <T,>(q: PromiseLike<T>) => Promise.resolve(q)
+    const sydT = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' })
+    const tmrD = new Date(`${sydT}T00:00:00Z`); tmrD.setUTCDate(tmrD.getUTCDate() + 1)
+    const tomorrowD = tmrD.toISOString().slice(0, 10)
+    const pre = {
+      sd: profile?.role === 'admin' || profile?.role === 'finance' ? go(supabase.from('ledger').select('id, amount, guest_name, occurred_date, property:properties(name)').eq('owner_effect', '特殊折扣').is('order_adjusted_at', null).order('occurred_date').limit(100)) : null,
+      rc: go(supabase.from('ledger').select('id, amount, guest_name, occurred_date, property:properties(name, assistant_id)').eq('recover_status', '待追回').order('occurred_date').limit(100)),
+      cw: go(supabase.from('work_orders').select('id, property_id, planned_date, status, urgent, property:properties(name, assistant_id)').eq('type', '清洁').not('status', 'in', '(已完成,已取消)')),
+      rs: go(supabase.from('reservations').select('property_id').eq('arrival_date', tomorrowD).not('property_id', 'is', null)
+        .not('status', 'in', '(cancelled,declined,expired,inquiry,inquiryPreapproved,inquiryDenied,inquiryTimedout,inquiryNotPossible,ownerStay)')),
+      sn: go(supabase.from('todo_snoozes').select('key, until, note')),
+      // 房源不可订检查：房源、停用名单、同步记录同时查；日历在数据库里按房源汇总，只回传一行一个房源
+      cal: (async () => {
+        const [okRun, hpRes, stRes] = await Promise.all([
+          go(supabase.from('sync_runs').select('kind').like('kind', 'hostaway_daily:%').eq('ok', true).order('kind', { ascending: false }).limit(1)),
+          go(supabase.from('properties').select('id, name, assistant_id').not('hostaway_id', 'is', null).limit(2000)),
+          go(supabase.from('property_contracts').select('property_id').eq('base_status', '已停止')),
+        ])
+        // 只用“已经同步完整”的那一天的日历：同步到一半时，当天的日历只有前面一部分房源，用它会把后面的房源全误报成没数据
+        let snap = (okRun.data?.[0]?.kind as string | undefined)?.replace('hostaway_daily:', '')
+        if (!snap) {
+          const { data: lastSnap } = await supabase.from('calendar_snapshots').select('snapshot_date').order('snapshot_date', { ascending: false }).limit(1)
+          snap = lastSnap?.[0]?.snapshot_date as string | undefined
+        }
+        if (!snap) return null
+        const end = new Date(new Date(sydT).getTime() + 29 * 86400_000).toISOString().slice(0, 10)
+        const by = new Map<number, { blocked: number; days: number }>()
+        const rpc = await supabase.rpc('calendar_availability', { p_snap: snap, p_from: sydT, p_to: end })
+        if (!rpc.error) {
+          for (const x of (rpc.data ?? []) as { property_id: number; days: number; blocked: number }[]) by.set(Number(x.property_id), { days: Number(x.days), blocked: Number(x.blocked) })
+        } else {   // 还没执行迁移 091 时，退回原来的分页读取
+          for (let from = 0; from < 30000; from += 1000) {
+            const { data: part } = await supabase.from('calendar_snapshots').select('property_id, status, is_available')
+              .eq('snapshot_date', snap).gte('date', sydT).lte('date', end).order('property_id').order('date').range(from, from + 999)
+            for (const c of (part ?? []) as { property_id: number; status: string | null; is_available: boolean | null }[]) {
+              const e = by.get(c.property_id) ?? { blocked: 0, days: 0 }
+              e.days++
+              if (!c.is_available && c.status !== 'reserved') e.blocked++
+              by.set(c.property_id, e)
+            }
+            if ((part?.length ?? 0) < 1000) break
+          }
+        }
+        return { snap, todaySyd: sydT, by, hp: (hpRes.data ?? []) as { id: number; name: string; assistant_id: string | null }[], stopped: new Set((stRes.data ?? []).map((x: { property_id: number }) => x.property_id)) }
+      })(),
+    }
     Promise.all([
       supabase.from('work_orders').select('id, status, type, description, property:properties(name, assistant_id)').not('status', 'in', '(已完成,已取消)'),
       supabase.from('properties').select('id, name, assistant_id, hostaway_id, property_contracts(*)').eq('legacy', false),
@@ -141,38 +188,13 @@ export default function Dashboard() {
       }
       // 房源不可订检查：用每天同步下来的 Hostaway 日历，看未来 30 天。停用类房源（名字带 不做/old/long/backup/备用 等）不检查
       try {
-        // 只用“已经同步完整”的那一天的日历：同步到一半时，当天的日历只有前面一部分房源，用它会把后面的房源全误报成没数据
-        const { data: okRun } = await supabase.from('sync_runs').select('kind').like('kind', 'hostaway_daily:%').eq('ok', true).order('kind', { ascending: false }).limit(1)
-        let snap = (okRun?.[0]?.kind as string | undefined)?.replace('hostaway_daily:', '')
-        if (!snap) {
-          const { data: lastSnap } = await supabase.from('calendar_snapshots').select('snapshot_date').order('snapshot_date', { ascending: false }).limit(1)
-          snap = lastSnap?.[0]?.snapshot_date as string | undefined
-        }
-        if (snap) {
-          const todaySyd = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' })
-          const end = new Date(new Date(todaySyd).getTime() + 29 * 86400_000).toISOString().slice(0, 10)
-          // 接口一次最多返回 1000 行，所以分页取，不然只有前面几十个房源有数据，后面的会被误报
-          const cal: { property_id: number; status: string | null; is_available: boolean | null }[] = []
-          for (let from = 0; from < 30000; from += 1000) {
-            const { data: part } = await supabase.from('calendar_snapshots').select('property_id, status, is_available')
-              .eq('snapshot_date', snap).gte('date', todaySyd).lte('date', end).order('property_id').order('date').range(from, from + 999)
-            cal.push(...(part ?? []) as typeof cal)
-            if ((part?.length ?? 0) < 1000) break
-          }
-          const { data: hp } = await supabase.from('properties').select('id, name, assistant_id').not('hostaway_id', 'is', null).limit(2000)
+        const c0 = await pre.cal
+        if (c0) {
+          const { snap, todaySyd, by, hp, stopped } = c0
           const stale = Math.round((new Date(todaySyd).getTime() - new Date(snap).getTime()) / 86400_000)
           if (profile?.role === 'admin' && stale >= 2) t.push({ tag: '日历同步', text: `Hostaway 日历已经 ${stale} 天没更新了，可订检查暂时不准。`, to: '/data', cls: 'red', lv: 'red' })
-          const by = new Map<number, { blocked: number; days: number }>()
-          for (const c of cal) {
-            const e = by.get(c.property_id) ?? { blocked: 0, days: 0 }
-            e.days++
-            if (!c.is_available && c.status !== 'reserved') e.blocked++
-            by.set(c.property_id, e)
-          }
           const stop = /不做|old|long|back ?up|备用|暂时关闭|对账/i
-          const stoppedRes = await supabase.from('property_contracts').select('property_id').eq('base_status', '已停止')
-          const stopped = new Set((stoppedRes.data ?? []).map((x: { property_id: number }) => x.property_id))
-          for (const h of (hp ?? []) as { id: number; name: string; assistant_id: string | null }[]) {
+          for (const h of hp) {
             if (stop.test(h.name) || stopped.has(h.id) || !mine(h.assistant_id)) continue
             const e = by.get(h.id)
             if (!e || e.days < 20) { t.push({ tag: '房源不可订', text: `${tagOf(h.assistant_id)}${h.name} · Hostaway 里没有未来 30 天的日历数据，房源可能已下架或没同步上`, to: `/properties?id=${h.id}`, cls: 'amber', lv: 'yellow', key: `unavail:${h.id}:nodata` }); continue }
@@ -221,13 +243,13 @@ export default function Dashboard() {
       }
       // 特殊折扣还没在订单里平账 → 财务 / 管理员处理
       if (profile?.role === 'admin' || profile?.role === 'finance') {
-        const sd = await supabase.from('ledger').select('id, amount, guest_name, occurred_date, property:properties(name)').eq('owner_effect', '特殊折扣').is('order_adjusted_at', null).order('occurred_date').limit(100)
+        const sd = (await pre.sd)!
         for (const x of (sd.data ?? []) as unknown as { id: number; amount: number; guest_name: string | null; occurred_date: string; property: { name: string } | null }[])
           t.push({ tag: '特殊折扣待平账', text: `${x.property?.name ?? ''}${x.guest_name ? ` · ${x.guest_name}` : ''} · $${Math.abs(Number(x.amount)).toFixed(2).replace(/\.00$/, '')}（${x.occurred_date.slice(5)}），请到 Hostaway 订单里平账，平完后在公司款项点“标记已平账”`, to: '/company', cls: 'purple', lv: 'orange' })
       }
       // 公司先垫付、还没向客人追回的款项
       {
-        const rc = await supabase.from('ledger').select('id, amount, guest_name, occurred_date, property:properties(name, assistant_id)').eq('recover_status', '待追回').order('occurred_date').limit(100)
+        const rc = await pre.rc
         for (const x of (rc.data ?? []) as unknown as { id: number; amount: number; guest_name: string | null; occurred_date: string; property: { name: string; assistant_id: string | null } | null }[]) {
           if (!mine(x.property?.assistant_id)) continue
           t.push({ tag: '待追回', text: `${tagOf(x.property?.assistant_id)}${x.property?.name ?? ''}${x.guest_name ? ` · ${x.guest_name}` : ''} · 公司垫付 $${Math.abs(Number(x.amount)).toFixed(2).replace(/\.00$/, '')}（${x.occurred_date.slice(5)}），请向客人追回，收到后在公司款项点“标记已追回”`, to: '/company', cls: 'amber', lv: 'yellow' })
@@ -235,14 +257,8 @@ export default function Dashboard() {
       }
       // 明天有客人入住，今天（或更早）的清洁单还没完成 → 助理联系清洁公司
       {
-        const sydToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' })
-        const tmr = new Date(`${sydToday}T00:00:00Z`); tmr.setUTCDate(tmr.getUTCDate() + 1)
-        const tomorrow = tmr.toISOString().slice(0, 10)
-        const [cw, rs] = await Promise.all([
-          supabase.from('work_orders').select('id, property_id, planned_date, status, urgent, property:properties(name, assistant_id)').eq('type', '清洁').not('status', 'in', '(已完成,已取消)'),
-          supabase.from('reservations').select('property_id').eq('arrival_date', tomorrow).not('property_id', 'is', null)
-            .not('status', 'in', '(cancelled,declined,expired,inquiry,inquiryPreapproved,inquiryDenied,inquiryTimedout,inquiryNotPossible,ownerStay)'),
-        ])
+        const sydToday = sydT
+        const [cw, rs] = await Promise.all([pre.cw, pre.rs])
         const arrive = new Set((rs.data ?? []).map((r) => r.property_id as number))
         for (const x of (cw.data ?? []) as unknown as { id: number; property_id: number; planned_date: string | null; status: string; urgent: boolean; property: { name: string; assistant_id: string | null } }[]) {
           if (!mine(x.property?.assistant_id)) continue
@@ -276,7 +292,7 @@ export default function Dashboard() {
       const rank: Record<Lv, number> = { red: 0, orange: 1, yellow: 2, blue: 3 }
       t.sort((a, b) => rank[a.lv] - rank[b.lv])
       // 已被“暂不提醒”的待办：没到期的先不显示
-      const snRes = await supabase.from('todo_snoozes').select('key, until, note')
+      const snRes = await pre.sn
       const todayS = new Date().toISOString().slice(0, 10)
       const snRows = (snRes.error ? [] : (snRes.data ?? [])) as { key: string; until: string; note: string | null }[]
       const hidden = new Set(snRows.filter((x) => x.until >= todayS).map((x) => x.key))
