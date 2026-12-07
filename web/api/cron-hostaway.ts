@@ -41,7 +41,9 @@ async function linkListings(db: ReturnType<typeof adminClient>, t: string) {
   const ex = await extraListings(db)
   const known = new Set([...(props ?? []).filter((p) => p.hostaway_id).map((p) => Number(p.hostaway_id)), ...ex.map.keys(), ...ex.ignored])
   const byName = new Map((props ?? []).filter((p) => !p.hostaway_id).map((p) => [String(p.name).trim().toLowerCase(), p.id as number]))
-  let linked = 0
+  let linked = 0, created = 0
+  const createdNames: string[] = []
+  const linkedNames = new Set((props ?? []).filter((p) => p.hostaway_id).map((p) => String(p.name).trim().toLowerCase()))
   const unmatched: string[] = []
   const unmatchedItems: { id: number; name: string }[] = []   // 带 ID，首页提醒按它实时核对（配对/新建/忽略之后马上消失）
   for (const l of listings) {
@@ -49,7 +51,23 @@ async function linkListings(db: ReturnType<typeof adminClient>, t: string) {
     if (!hid || known.has(hid)) continue
     const names = [l.internalListingName, l.name, l.externalListingName].map((x) => String(x ?? '').trim().toLowerCase()).filter(Boolean)
     const pid = names.map((n) => byName.get(n)).find((x) => x !== undefined)
-    if (pid === undefined) { unmatched.push(String(l.internalListingName ?? l.name ?? hid)); unmatchedItems.push({ id: hid, name: String(l.internalListingName ?? l.name ?? hid) }); continue }
+    if (pid === undefined) {
+      const nm = String(l.internalListingName ?? l.name ?? '').trim()
+      const label = nm || String(hid)
+      // 新上的房源自动建一条档案（不分配助理，助理在总览里认领）。这几种不自动建，只记下来让人判断：
+      // 名字带 不做/old/long/backup/备用 等的、名字为空的、档案里已有同名且关联了另一个 Hostaway ID 的（多半是 Hostaway 里重复建的）、本次已经建了 30 套的
+      const skip = !nm || /不做|old|long|back ?up|备用|暂时关闭|对账/i.test(nm) || linkedNames.has(nm.toLowerCase()) || created >= 30
+      if (!skip) {
+        const { data: ins, error: ie } = await db.from('properties').insert({ name: nm, address: String(l.address ?? l.publicAddress ?? '').trim() || null, hostaway_id: hid, hostaway_synced_at: new Date().toISOString() }).select('id').single()
+        if (!ie && ins) {
+          await db.from('reservations').update({ property_id: ins.id }).eq('listing_id', hid).is('property_id', null)
+          await db.from('reviews').update({ property_id: ins.id }).eq('listing_id', hid).is('property_id', null)
+          linkedNames.add(nm.toLowerCase()); created++; createdNames.push(nm)
+          continue
+        }
+      }
+      unmatched.push(label); unmatchedItems.push({ id: hid, name: label }); continue
+    }
     const { error } = await db.from('properties').update({ hostaway_id: hid, hostaway_synced_at: new Date().toISOString() }).eq('id', pid)
     if (error) { unmatched.push(`${l.internalListingName ?? hid}（${error.message}）`); continue }
     byName.forEach((v, k) => { if (v === pid) byName.delete(k) })
@@ -57,7 +75,8 @@ async function linkListings(db: ReturnType<typeof adminClient>, t: string) {
     await db.from('reviews').update({ property_id: pid }).eq('listing_id', hid).is('property_id', null)
     linked++
   }
-  return { listingsLinked: linked, unmatchedListings: unmatched.slice(0, 40), unmatchedItems: unmatchedItems.slice(0, 80), unmatchedCount: unmatched.length }
+  if (createdNames.length) await notifyGroup(db, 'assistant', `新房源 ${createdNames.length} 套，请认领`, ['Hostaway 新上的房源已自动建好档案，还没有负责助理。请打开天枢总览，是你负责的点「是我的房源」：', ...createdNames.slice(0, 15).map((n) => `> ${n}`), createdNames.length > 15 ? `……共 ${createdNames.length} 套` : ''])
+  return { listingsLinked: linked, listingsCreated: created, createdListings: createdNames.slice(0, 30), unmatchedListings: unmatched.slice(0, 40), unmatchedItems: unmatchedItems.slice(0, 80), unmatchedCount: unmatched.length }
 }
 
 // 每天北京时间下午 3 点（悉尼傍晚 6 点）生成“明天退房”的清洁单：先单独拉一遍明天退房、明天和后天入住的订单
