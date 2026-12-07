@@ -330,7 +330,7 @@ export default function Dashboard() {
               if (big && !seen.has(gk)) {
                 seen.add(gk)
                 out.push(
-                  <div key={`g${gk}`} role="button" tabIndex={0} className={`note ${t.lv}`} onClick={toggle} onKeyDown={(e) => { if (e.key === 'Enter') toggle() }}>
+                  <div key={`g${gk}`} role="button" tabIndex={0} className={`note ${t.lv}${openGroups.has(gk) ? ' stack-open' : ' stack'}`} onClick={toggle} onKeyDown={(e) => { if (e.key === 'Enter') toggle() }}>
                     <span className="note-tag">{t.tag}</span>
                     <span className="note-text">共 {cnt.get(t.tag)} 条{openGroups.has(gk) ? '，点击收起' : '，点击展开查看'}</span>
                   </div>

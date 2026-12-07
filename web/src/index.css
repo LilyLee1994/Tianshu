@@ -494,3 +494,13 @@ div.note { font: inherit; color: inherit; outline-offset: 2px; }
 /* 卡片确认后淡出缩小，其余卡片再平滑补位 */
 .note { transition: opacity .28s ease, transform .3s ease, box-shadow .15s, border-color .15s; }
 .note.leaving { opacity: 0; transform: scale(.94) translateY(-6px); pointer-events: none; }
+
+/* 同类待办折叠：卡片堆叠效果（卡片下面露出两层卡片边缘） */
+.note.stack { margin-bottom: 20px; transition: transform .18s ease, box-shadow .18s ease; --l1: #f6d9d6; --l2: #efc4c0; --ln: #f2b5b0; }
+.note.stack.orange { --l1: #ffe3c4; --l2: #f9d0a0; --ln: #f5c690; }
+.note.stack.yellow { --l1: #fff1b0; --l2: #f4e48e; --ln: #ecd978; }
+.note.stack.blue { --l1: #d3e7f7; --l2: #bcd8ee; --ln: #a9cdea; }
+.note.stack { box-shadow: 0 8px 0 -3px var(--l1), 0 8px 0 -2px var(--ln), 0 16px 0 -7px var(--l2), 0 16px 0 -6px var(--ln), 0 18px 8px -8px rgba(11,59,46,.25); }
+.note.stack:hover { transform: translateY(-2px); box-shadow: 0 8px 0 -2px var(--l1), 0 8px 0 -1px var(--ln), 0 16px 0 -5px var(--l2), 0 16px 0 -4px var(--ln), 0 18px 10px -6px rgba(11,59,46,.25); }
+.note.stack-open { min-height: 0; }
+@media (prefers-reduced-motion: reduce) { .note.stack { transition: none; } }
