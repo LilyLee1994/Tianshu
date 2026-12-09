@@ -9,7 +9,6 @@ import Copy from '../lib/Copy'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { HistoryModal } from '../lib/History'
 import HandoverCard from './HandoverCard'
-import { coveredAssistantIds } from '../lib/cover'
 
 interface Details {
   self_operated?: boolean
@@ -54,8 +53,6 @@ export default function Properties() {
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
   const [scope, setScope] = useState<'mine' | 'all'>('mine')
-  const [cover, setCover] = useState<Set<string>>(new Set())   // 今天由我代班的人（含我自己）
-  useEffect(() => { if (isAssistant && profile) coveredAssistantIds(profile.id).then(setCover) }, [profile?.id, isAssistant])
   const [q, setQ] = useState('')
   const [qp] = useSearchParams()
   const [sel, setSel] = useState<number | null>(Number(qp.get('id')) || null)
@@ -86,7 +83,7 @@ export default function Properties() {
 
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '')
   const list = useMemo(() => {
-    const base = isAssistant && scope === 'mine' ? rows.filter((r) => r.assistant_id === profile?.id || (!!r.assistant_id && cover.has(r.assistant_id))) : rows
+    const base = isAssistant && scope === 'mine' ? rows.filter((r) => r.assistant_id === profile?.id) : rows
     const k = norm(q)
     if (!k) return base
     // 由严到宽，前一档有结果就不再往下找：名字开头 → 名字里某个词的开头 → 名字中间包含 → 地址包含
@@ -98,7 +95,7 @@ export default function Properties() {
     ]
     for (const t of tiers) { const hit = base.filter(t); if (hit.length) return hit }
     return []
-  }, [rows, q, scope, isAssistant, profile, cover])
+  }, [rows, q, scope, isAssistant, profile])
   const cur = list.find((r) => r.id === sel) ?? list[0]
   const canEdit = !!cur && (isAdmin || isOnb || (isAssistant && cur.assistant_id === profile?.id))
 
@@ -128,32 +125,12 @@ export default function Properties() {
       {syncKeys && <details className="muted small" style={{ marginBottom: 12 }}><summary>Hostaway 返回的字段（排查用，可以复制发给开发）</summary><div style={{ wordBreak: 'break-all' }}>{syncKeys}</div></details>}
       {isAssistant && (
         <div className="pills">
-          <button className={scope === 'mine' ? 'pill on' : 'pill'} onClick={() => { setScope('mine'); setEditing(false) }}>{cover.size > 1 ? '自己的房源（含代班）' : '自己的房源'}</button>
+          <button className={scope === 'mine' ? 'pill on' : 'pill'} onClick={() => { setScope('mine'); setEditing(false) }}>自己的房源</button>
           <button className={scope === 'all' ? 'pill on' : 'pill'} onClick={() => { setScope('all'); setEditing(false) }}>全部房源</button>
         </div>
       )}
       <input className="search" placeholder="输入房源名或地址，边打边筛" value={q} onChange={(e) => setQ(e.target.value)} />
 
-      {isAssistant && scope === 'all' ? (
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>房源</th><th>地址</th><th>主责助理</th><th>锁盒位置 / 密码</th><th>WiFi / 密码</th><th>停车</th><th>垃圾日</th><th>注意事项</th></tr></thead>
-            <tbody>
-              {list.map((r) => {
-                const d = r.property_details
-                return (
-                  <tr key={r.id}>
-                    <td><b>{r.name}</b></td><td>{dash(r.address)}</td><td>{dash(r.assistant?.name)}</td>
-                    <td>{dash(d?.lock_location)} / {dash(d?.lock_code)}</td><td>{dash(d?.wifi_name)} / {dash(d?.wifi_password)}</td>
-                    <td>{dash(d?.parking)}</td><td>{dash(d?.bin_day)}</td><td>{dash(d?.notes)}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-          {!list.length && <p className="muted pad">没有匹配的房源。</p>}
-        </div>
-      ) : (
         <div className="split">
           <div className="side-list">
             {list.map((r) => (
@@ -161,13 +138,13 @@ export default function Properties() {
                 <span style={statusOf(r.property_contracts, r.legacy) === '已停止' ? { color: '#8a9a92' } : undefined}>{r.name}</span><span className={statusClass(statusOf(r.property_contracts, r.legacy))}>{statusOf(r.property_contracts, r.legacy)}</span>
               </button>
             ))}
-            {!list.length && <p className="muted pad">{isAssistant ? '你还没有被分配房源。' : '还没有房源，点右上角“新增房源”。'}</p>}
+            {!list.length && <p className="muted pad">{isAssistant ? (scope === 'mine' ? '你还没有被分配房源。' : '没有匹配的房源。') : '还没有房源，点右上角“新增房源”。'}</p>}
           </div>
           {cur && (editing
             ? <EditForm key={cur.id} row={cur} isAdmin={isAdmin || isOnb} assistants={assistants} onCancel={() => setEditing(false)} onSaved={() => afterSave('已保存。')} />
             : <Detail row={cur} extras={extras[cur.id] ?? []} canEdit={canEdit} isAdmin={isAdmin} onEdit={() => { setEditing(true); setMsg('') }} onChanged={load} />)}
         </div>
-      )}
+
 
       {adding && <AddModal assistants={assistants} meId={isAssistant ? profile?.id ?? '' : ''} onClose={() => setAdding(false)} onSaved={(n, ob) => afterSave(`已新增房源 ${n}，请补充基本情况和合同。${ob}`)} />}
     </div>
