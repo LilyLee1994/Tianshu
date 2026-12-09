@@ -9,6 +9,7 @@ import Copy from '../lib/Copy'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { HistoryModal } from '../lib/History'
 import HandoverCard from './HandoverCard'
+import { coveredAssistantIds } from '../lib/cover'
 
 interface Details {
   self_operated?: boolean
@@ -53,6 +54,8 @@ export default function Properties() {
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
   const [scope, setScope] = useState<'mine' | 'all'>('mine')
+  const [cover, setCover] = useState<Set<string>>(new Set())   // 今天由我代班的人（含我自己）
+  useEffect(() => { if (isAssistant && profile) coveredAssistantIds(profile.id).then(setCover) }, [profile?.id, isAssistant])
   const [q, setQ] = useState('')
   const [qp] = useSearchParams()
   const [sel, setSel] = useState<number | null>(Number(qp.get('id')) || null)
@@ -83,7 +86,7 @@ export default function Properties() {
 
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '')
   const list = useMemo(() => {
-    const base = isAssistant && scope === 'mine' ? rows.filter((r) => r.assistant_id === profile?.id) : rows
+    const base = isAssistant && scope === 'mine' ? rows.filter((r) => r.assistant_id === profile?.id || (!!r.assistant_id && cover.has(r.assistant_id))) : rows
     const k = norm(q)
     if (!k) return base
     // 由严到宽，前一档有结果就不再往下找：名字开头 → 名字里某个词的开头 → 名字中间包含 → 地址包含
@@ -95,7 +98,7 @@ export default function Properties() {
     ]
     for (const t of tiers) { const hit = base.filter(t); if (hit.length) return hit }
     return []
-  }, [rows, q, scope, isAssistant, profile])
+  }, [rows, q, scope, isAssistant, profile, cover])
   const cur = list.find((r) => r.id === sel) ?? list[0]
   const canEdit = !!cur && (isAdmin || isOnb || (isAssistant && cur.assistant_id === profile?.id))
 
@@ -125,7 +128,7 @@ export default function Properties() {
       {syncKeys && <details className="muted small" style={{ marginBottom: 12 }}><summary>Hostaway 返回的字段（排查用，可以复制发给开发）</summary><div style={{ wordBreak: 'break-all' }}>{syncKeys}</div></details>}
       {isAssistant && (
         <div className="pills">
-          <button className={scope === 'mine' ? 'pill on' : 'pill'} onClick={() => { setScope('mine'); setEditing(false) }}>自己的房源</button>
+          <button className={scope === 'mine' ? 'pill on' : 'pill'} onClick={() => { setScope('mine'); setEditing(false) }}>{cover.size > 1 ? '自己的房源（含代班）' : '自己的房源'}</button>
           <button className={scope === 'all' ? 'pill on' : 'pill'} onClick={() => { setScope('all'); setEditing(false) }}>全部房源</button>
         </div>
       )}
