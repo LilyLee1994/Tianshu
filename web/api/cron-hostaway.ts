@@ -262,7 +262,7 @@ export default async function handler(req: Req, res: Res) {
     }
 
     if (st.phase === 'cleaning') {
-      st.counts.autoCleaning = await autoCleaning(db, today, false)   // 每天凌晨的同步不再生成清洁单（改在下午 3 点生成），只处理已取消订单的清洁单
+      st.counts.autoCleaning = await autoCleaning(db, today, false)   // 每天凌晨的同步不再生成清洁单（改在早上 8 点生成），只处理已取消订单的清洁单
       st.counts.cleaningFeeChanges = await syncGuestCleaningFee(db, today)
       st.counts.orderAlerts = await detectOrderAlerts(db, today)
       st.phase = 'reviews'; await save()
