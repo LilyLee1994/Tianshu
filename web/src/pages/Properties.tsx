@@ -275,6 +275,7 @@ function Detail({ row: r, extras, canEdit, isAdmin, onEdit, onChanged }: { row: 
     })
   }, [r.id])
   const ratingText = (ch: string, five: boolean) => rt[ch] ? `评分 ${five ? (rt[ch].avg / 2).toFixed(2) + ' 星' : rt[ch].avg.toFixed(2) + ' 分'}（${rt[ch].n} 条评价）` : '暂无评价'
+  const isAsst = useAuth().profile?.role === 'assistant'
   const onb = useAuth().profile?.role === 'onboarding'   // 上线专员：只要编辑，不要其他按钮
   const [delSure, setDelSure] = useState(false)
   const [delBusy, setDelBusy] = useState(false)
@@ -310,7 +311,7 @@ function Detail({ row: r, extras, canEdit, isAdmin, onEdit, onChanged }: { row: 
     <section className="card">
       <div className="title-row">
         <h2>{r.name} <span className={statusClass(st)}>{st}</span> <span className={d?.self_operated ? 'chip amber' : 'chip'}>{d?.self_operated ? '自营' : '房东托管'}</span></h2>
-        <span className="btn-row" style={{ margin: 0 }}>{!onb && <><button className="ghost" onClick={() => nav(`/reviews?property=${r.id}`)}>差评</button><button className="ghost" onClick={() => nav(`/claims?property=${r.id}`)}>索赔</button></>}{canEdit && !onb && <button className="ghost" onClick={() => { setFundMsg(''); setAddFund(true) }}>新增款项</button>}{canEdit && <button className="ghost" onClick={onEdit}>编辑</button>}{isAdmin && <ProfitButton propertyId={r.id} name={r.name} />}{isAdmin && <button className="ghost" onClick={() => setHist(true)}>修改记录</button>}{isAdmin && <button className="ghost" style={{ color: '#b3261e', borderColor: '#e8b9b5' }} onClick={() => { setDelErr(''); setDelSure(true) }}>删除房源</button>}</span>
+        <span className="btn-row" style={{ margin: 0 }}>{!onb && <><button className="ghost" onClick={() => nav(`/reviews?property=${r.id}`)}>差评</button><button className="ghost" onClick={() => nav(`/claims?property=${r.id}`)}>索赔</button>{(isAdmin || isAsst) && <button className="ghost" onClick={() => nav(`/complaints?property=${r.id}`)}>记客诉</button>}</>}{canEdit && !onb && <button className="ghost" onClick={() => { setFundMsg(''); setAddFund(true) }}>新增款项</button>}{canEdit && <button className="ghost" onClick={onEdit}>编辑</button>}{isAdmin && <ProfitButton propertyId={r.id} name={r.name} />}{isAdmin && <button className="ghost" onClick={() => setHist(true)}>修改记录</button>}{isAdmin && <button className="ghost" style={{ color: '#b3261e', borderColor: '#e8b9b5' }} onClick={() => { setDelErr(''); setDelSure(true) }}>删除房源</button>}</span>
       {delSure && <div className="err-box" style={{ marginBottom: 12 }}><b>确认删除「{r.name}」？</b> 删除后不能恢复。如果只是重复的房源，请改用“同步数据检查”里的“合并重复房源”。<div className="btn-row" style={{ marginTop: 8 }}><button className="primary small-btn" style={{ background: '#b3261e', borderColor: '#b3261e' }} disabled={delBusy} onClick={doDelete}>{delBusy ? '删除中…' : '确认删除'}</button><button className="ghost" onClick={() => setDelSure(false)}>取消</button></div>{delErr && <p className="error" style={{ margin: '8px 0 0' }}>{delErr}{delBlock.length > 0 && <> 挡住的是：<b>{delBlock.join('、')}</b>。</>}</p>}{delBlock.length > 0 && <div style={{ marginTop: 8 }}><p className="small" style={{ margin: '0 0 6px' }}>如果这是测试房源或误建的房源，可以连同它名下所有订单、工单、款项、索赔等记录一起删除，<b>不能恢复</b>。</p><button className="primary small-btn" style={{ background: '#7a1610', borderColor: '#7a1610' }} disabled={delBusy} onClick={doForce}>{delBusy ? '删除中…' : '连同这些记录一起删除'}</button></div>}</div>}
       </div>
       <dl>

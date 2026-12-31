@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 
@@ -9,6 +10,7 @@ interface Prop { id: number; name: string; assistant_id: string | null }
 export default function Complaints() {
   const { profile } = useAuth()
   const isAssistant = profile?.role === 'assistant'
+  const canEdit = profile?.role === 'admin' || isAssistant
   const [rows, setRows] = useState<Row[]>([])
   const [props, setProps] = useState<Prop[]>([])
   const [all, setAll] = useState(!isAssistant)
@@ -16,6 +18,9 @@ export default function Complaints() {
   const [edit, setEdit] = useState<{ id?: number; status: string; occurred_on: string; property_id: string; content: string; result: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const [sp, setSp] = useSearchParams()
+  const pid = sp.get('property')
+  useEffect(() => { if (pid && canEdit) { setEdit({ status: '处理中', occurred_on: new Date().toLocaleDateString('sv'), property_id: pid, content: '', result: '' }); setAll(true); setSp({}, { replace: true }) } }, [pid]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = useCallback(async () => {
     const [a, b] = await Promise.all([
@@ -46,7 +51,6 @@ export default function Complaints() {
     const { error } = await supabase.from('complaints').update({ status, updated_at: new Date().toISOString() }).eq('id', r.id)
     if (error) setMsg(error.message); else load()
   }
-  const canEdit = profile?.role === 'admin' || isAssistant
 
   return (
     <div>
