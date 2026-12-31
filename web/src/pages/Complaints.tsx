@@ -13,7 +13,7 @@ export default function Complaints() {
   const [props, setProps] = useState<Prop[]>([])
   const [all, setAll] = useState(!isAssistant)
   const [tab, setTab] = useState<'处理中' | '已解决'>('处理中')
-  const [edit, setEdit] = useState<{ id?: number; occurred_on: string; property_id: string; content: string; result: string } | null>(null)
+  const [edit, setEdit] = useState<{ id?: number; status: string; occurred_on: string; property_id: string; content: string; result: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
 
@@ -36,7 +36,7 @@ export default function Complaints() {
     if (!edit.property_id) { setMsg('请选择房源。'); return }
     if (!edit.content.trim()) { setMsg('请写客诉内容。'); return }
     setBusy(true)
-    const body = { occurred_on: edit.occurred_on, property_id: Number(edit.property_id), content: edit.content.trim(), result: edit.result.trim() || null, updated_at: new Date().toISOString() }
+    const body = { status: edit.status, occurred_on: edit.occurred_on, property_id: Number(edit.property_id), content: edit.content.trim(), result: edit.result.trim() || null, updated_at: new Date().toISOString() }
     const { error } = edit.id ? await supabase.from('complaints').update(body).eq('id', edit.id) : await supabase.from('complaints').insert({ ...body, created_by: profile?.id })
     setBusy(false)
     if (error) { setMsg(error.message); return }
@@ -57,7 +57,7 @@ export default function Complaints() {
         </span>
         <span className="btn-row" style={{ margin: 0 }}>
           {isAssistant && <button className={all ? 'pill on' : 'pill'} onClick={() => setAll(!all)}>{all ? '看全部' : '只看我的'}</button>}
-          {canEdit && <button className="primary" onClick={() => setEdit({ occurred_on: new Date().toLocaleDateString('sv'), property_id: '', content: '', result: '' })}>记一条客诉</button>}
+          {canEdit && <button className="primary" onClick={() => setEdit({ status: '处理中', occurred_on: new Date().toLocaleDateString('sv'), property_id: '', content: '', result: '' })}>记一条客诉</button>}
         </span>
       </div>
       {msg && <p className="muted">{msg}</p>}
@@ -68,6 +68,7 @@ export default function Complaints() {
             <option value="">请选择</option>{mineProps.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select></label>
           <label>客诉内容<textarea rows={3} value={edit.content} onChange={(e) => setEdit({ ...edit, content: e.target.value })} /></label>
+          <label>处理状态<select value={edit.status} onChange={(e) => setEdit({ ...edit, status: e.target.value })}><option value="处理中">处理中</option><option value="已解决">已解决</option></select></label>
           <label>处理结果<textarea rows={3} value={edit.result} onChange={(e) => setEdit({ ...edit, result: e.target.value })} /></label>
           <div className="btn-row"><button className="primary" disabled={busy} onClick={save}>{busy ? '保存中…' : '保存'}</button><button className="ghost" onClick={() => setEdit(null)}>取消</button></div>
         </div>
@@ -83,7 +84,7 @@ export default function Complaints() {
               <td className="small">{r.creator?.name ?? '—'}</td>
               <td className="muted small">{r.occurred_on ?? r.created_at.slice(0, 10)}</td>
               <td>{canEdit && <span className="btn-row" style={{ margin: 0 }}>
-                <button className="ghost small-btn" onClick={() => setEdit({ id: r.id, occurred_on: r.occurred_on ?? r.created_at.slice(0, 10), property_id: String(r.property_id ?? ''), content: r.content, result: r.result ?? '' })}>编辑</button>
+                <button className="ghost small-btn" onClick={() => setEdit({ id: r.id, status: r.status, occurred_on: r.occurred_on ?? r.created_at.slice(0, 10), property_id: String(r.property_id ?? ''), content: r.content, result: r.result ?? '' })}>编辑</button>
                 <button className="ghost small-btn" onClick={() => setStatus(r, tab === '处理中' ? '已解决' : '处理中')}>{tab === '处理中' ? '已解决' : '重新打开'}</button>
               </span>}</td>
             </tr>))}
