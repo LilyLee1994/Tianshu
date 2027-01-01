@@ -128,7 +128,7 @@ async function ingestFresh(db: ReturnType<typeof adminClient>, list: any[]) {
     })
     if (lines.length) { const r = await notifyGroup(db, 'assistant', `临时单提醒（${lines.length} 单）`, ['今天入住的新订单，请确认清洁和接待：', ...lines]); if (r.ok) notified = lines.length }
   }
-  const cleaning = await autoCleaning(db, today)
+  const cleaning = await autoCleaning(db, today, false)   // 清洁公司暂时不用系统：新订单同步时不再自动生成清洁单，只在页面点“生成明天的清洁单”时才生成
   return { date: today, fetched: rows.length, newLastMinute: fresh.length, notified, cleaning }
 }
 
