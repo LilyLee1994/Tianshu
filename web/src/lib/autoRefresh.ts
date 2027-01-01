@@ -3,7 +3,7 @@
 //   1. 连续 IDLE_MS 没有任何鼠标、键盘、触摸、滚动操作；
 //   2. 这个页面自从打开以后，没有在任何输入框里填过、选过内容（包括搜索框和筛选）；
 //   3. 没有弹窗开着；
-//   4. 页面是可见的（切到别的标签页时不刷新）。
+//   满足条件时，放在别的标签页里也会刷新；从别的标签页切回来时也会马上检查一次。
 const IDLE_MS = 5 * 60 * 1000
 const CHECK_MS = 30 * 1000
 
@@ -13,10 +13,12 @@ export function installAutoRefresh() {
   const touch = () => { last = Date.now() }
   for (const e of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll']) window.addEventListener(e, touch, { passive: true, capture: true })
   for (const e of ['input', 'change']) window.addEventListener(e, () => { dirty = true }, true)
-  window.setInterval(() => {
-    if (document.hidden || dirty) return
+  const check = () => {
+    if (dirty) return
     if (Date.now() - last < IDLE_MS) return
     if (document.querySelector('.modal-bg')) return
     window.location.reload()
-  }, CHECK_MS)
+  }
+  window.setInterval(check, CHECK_MS)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check() })
 }
