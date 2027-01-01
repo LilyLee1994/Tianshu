@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
+import { EditModal } from './CompanyFunds'
 
 interface Row { id: number; created_by: string | null; occurred_on: string | null; property_id: number | null; content: string; result: string | null; status: string; created_at: string; property: { name: string; assistant_id: string | null } | null; creator: { name: string } | null }
 interface Prop { id: number; name: string; assistant_id: string | null }
@@ -23,6 +24,7 @@ export default function Complaints() {
   const [edit, setEdit] = useState<{ id?: number; status: string; occurred_on: string; property_id: string; content: string; result: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [delId, setDelId] = useState<number | null>(null)
+  const [fundFor, setFundFor] = useState<Row | null>(null)
   const [msg, setMsg] = useState('')
   const [sp, setSp] = useSearchParams()
   const pid = sp.get('property')
@@ -94,6 +96,7 @@ export default function Complaints() {
               <td className="small">{r.creator?.name ?? '—'}</td>
               <td className="muted small">{r.occurred_on ?? r.created_at.slice(0, 10)}</td>
               <td>{canEdit && <span className="btn-row" style={{ margin: 0 }}>
+                <button className="ghost small-btn" onClick={() => setFundFor(r)}>记款项</button>
                 <button className="ghost small-btn" onClick={() => setEdit({ id: r.id, status: r.status, occurred_on: r.occurred_on ?? r.created_at.slice(0, 10), property_id: String(r.property_id ?? ''), content: r.content, result: r.result ?? '' })}>编辑</button>
                 <button className="ghost small-btn" onClick={() => setStatus(r, tab === '处理中' ? '已解决' : '处理中')}>{tab === '处理中' ? '已解决' : '重新打开'}</button>
                 {(profile?.role === 'admin' || r.created_by === profile?.id) && (delId === r.id
@@ -105,6 +108,7 @@ export default function Complaints() {
           </tbody>
         </table>
       </div>
+      {fundFor && <EditModal row={null} defaultProperty={fundFor.property_id ?? undefined} props={props.map((p) => ({ id: p.id, name: p.name, assistant_id: p.assistant_id }))} isAdmin={profile?.role === 'admin'} complaint={{ id: fundFor.id, content: fundFor.content, result: fundFor.result }} onClose={() => setFundFor(null)} onSaved={() => { setFundFor(null); setMsg('已记款项，并写进了这条客诉的处理结果，状态改为已解决。'); load() }} />}
     </div>
   )
 }

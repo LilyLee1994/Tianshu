@@ -151,17 +151,17 @@ export default function CompanyFunds() {
   )
 }
 
-export function EditModal({ row, props, isAdmin, onClose, onSaved, defaultProperty }: { row: Row | null; props: Prop[]; isAdmin: boolean; onClose: () => void; onSaved: (t: string) => void; defaultProperty?: number }) {
+export function EditModal({ row, props, isAdmin, onClose, onSaved, defaultProperty, complaint }: { row: Row | null; props: Prop[]; isAdmin: boolean; onClose: () => void; onSaved: (t: string) => void; defaultProperty?: number; complaint?: { id: number; content: string; result: string | null } }) {
   const [f, setF] = useState({
     property_id: row ? String(row.property_id) : defaultProperty ? String(defaultProperty) : '', occurred_date: row?.occurred_date ?? today(), platform: row?.platform ?? 'Airbnb',
     order_ref: row?.order_ref ?? '', guest_name: row?.guest_name ?? '', check_in: row?.check_in ?? '', check_out: row?.check_out ?? '',
     kind: row?.kind ?? '收款', category: row?.category ?? '房费', amount: row ? String(Math.abs(Number(row.amount))) : '',
-    recover: row?.recover_status ?? '无', payer: row?.payer ?? '', owner_effect: row?.owner_effect ?? '无', reason: row?.reason ?? '',
+    recover: row?.recover_status ?? '无', payer: row?.payer ?? '', owner_effect: row?.owner_effect ?? '无', reason: row?.reason ?? complaint?.content ?? '',
   })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const role = useAuth().profile?.role, meId = useAuth().profile?.id
-  const canComplaint = !row && (role === 'admin' || role === 'assistant')
+  const canComplaint = !row && !complaint && (role === 'admin' || role === 'assistant')
   const [asComplaint, setAsComplaint] = useState<boolean | null>(null)   // null = 还没手动选过，按类别自动决定
   const wantComplaint = canComplaint && (asComplaint ?? f.category === '投诉补偿')
   const set = (k: string, v: string | boolean) => setF((x) => ({ ...x, [k]: v }))
@@ -201,6 +201,11 @@ export function EditModal({ row, props, isAdmin, onClose, onSaved, defaultProper
     if (!error && wantComplaint) {
       const { error: ce } = await supabase.from('complaints').insert({ property_id: Number(f.property_id), occurred_on: f.occurred_date, content: f.reason.trim() || `${f.kind}（${f.category}）`, result: `${f.kind} $${n}（${f.category}）`, status: '已解决', created_by: meId })
       if (ce) { setBusy(false); setErr(`款项已保存，但同步到客诉失败：${ce.message}。请不要再点保存，到“客诉”页手动记一条。`); return }
+    }
+    if (!error && complaint) {
+      const line = `${f.kind} $${n}（${f.category}）`
+      const { error: ce } = await supabase.from('complaints').update({ result: complaint.result ? `${complaint.result}\n${line}` : line, status: '已解决', updated_at: new Date().toISOString() }).eq('id', complaint.id)
+      if (ce) { setBusy(false); setErr(`款项已保存，但写回客诉失败：${ce.message}。请不要再点保存，到客诉里手动补处理结果。`); return }
     }
     setBusy(false)
     if (error) { setErr(error.code === '42703' || /recover_status/.test(error.message) ? '保存失败：还没运行 071 迁移。' : `保存失败：${error.message}`); return }
