@@ -15,7 +15,8 @@ export function openMonth() {
   const t = d >= OPEN_DAY ? (m === 12 ? [y + 1, 1] : [y, m + 1]) : [y, m]
   return `${t[0]}-${String(t[1]).padStart(2, '0')}`
 }
-const monthOf = (offset: number) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + offset); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}` }
+// 按悉尼时间算“本月/下月”，和服务器一致（在中国晚上 9 点后，悉尼已经是第二天）
+const monthOf = (offset: number) => { const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date()).split('-').map(Number); const t = new Date(y, m - 1 + offset, 1); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}` }
 const daysIn = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo, 0).getDate() }
 const firstDow = (m: string) => { const [y, mo] = m.split('-').map(Number); return (new Date(y, mo - 1, 1).getDay() + 6) % 7 } // 周一 = 0
 const dayStr = (m: string, d: number) => `${m}-${pad(d)}`
