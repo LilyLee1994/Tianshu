@@ -160,6 +160,10 @@ export function EditModal({ row, props, isAdmin, onClose, onSaved, defaultProper
   })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const role = useAuth().profile?.role, meId = useAuth().profile?.id
+  const canComplaint = !row && (role === 'admin' || role === 'assistant')
+  const [asComplaint, setAsComplaint] = useState<boolean | null>(null)   // null = 还没手动选过，按类别自动决定
+  const wantComplaint = canComplaint && (asComplaint ?? f.category === '投诉补偿')
   const set = (k: string, v: string | boolean) => setF((x) => ({ ...x, [k]: v }))
   // 订单下拉：选了房源就列出这套房近 2 个月的订单（最近的排最前），选中后自动带出客人、订单号、入住和退房日期
   const [resvs, setResvs] = useState<Resv[]>([])
@@ -194,6 +198,10 @@ export function EditModal({ row, props, isAdmin, onClose, onSaved, defaultProper
       amount: OUT_KINDS.includes(f.kind) ? -Math.abs(n) : Math.abs(n), payer: f.payer || null, owner_effect: f.owner_effect, ...(f.recover !== (row?.recover_status ?? '无') ? { recover_status: OUT_KINDS.includes(f.kind) ? f.recover : '无' } : {}), affects_owner: f.owner_effect === '补房东' || f.owner_effect === '扣房东', reason: f.reason.trim() || null,
     }
     const { error } = row ? await supabase.from('ledger').update(body).eq('id', row.id) : await supabase.from('ledger').insert(body)
+    if (!error && wantComplaint) {
+      const { error: ce } = await supabase.from('complaints').insert({ property_id: Number(f.property_id), occurred_on: f.occurred_date, content: f.reason.trim() || `${f.kind}（${f.category}）`, result: `${f.kind} $${n}（${f.category}）`, status: '已解决', created_by: meId })
+      if (ce) { setBusy(false); setErr(`款项已保存，但同步到客诉失败：${ce.message}。请不要再点保存，到“客诉”页手动记一条。`); return }
+    }
     setBusy(false)
     if (error) { setErr(error.code === '42703' || /recover_status/.test(error.message) ? '保存失败：还没运行 071 迁移。' : `保存失败：${error.message}`); return }
     onSaved('ok')
@@ -235,6 +243,7 @@ export function EditModal({ row, props, isAdmin, onClose, onSaved, defaultProper
         <label>对房东结算<select value={f.owner_effect} onChange={(e) => set('owner_effect', e.target.value)}>{EFFECTS.map((x) => <option key={x}>{x}</option>)}</select></label>
         <p className="muted small" style={{ margin: 0 }}>无＝公司自己消化，或已在 Hostaway 订单里改好；补房东＝要多给房东这笔钱；扣房东＝要从房东款里扣掉这笔钱；特殊折扣＝这笔钱要去 Hostaway 订单里平账，不会单独补扣房东。财务或管理员平完账后，在列表里点“标记已平账”，这条才按 $0 计；没点之前照常计入收支。其他情况金额都按上面填的数计算。</p>
         <label>原因说明<input value={f.reason} onChange={(e) => set('reason', e.target.value)} placeholder="例如：客人投诉，退部分房费" /></label>
+        {canComplaint && <div className="btn-row" style={{ margin: 0, alignItems: 'center' }}><button type="button" className={wantComplaint ? 'pill on' : 'pill'} onClick={() => setAsComplaint(!wantComplaint)}>{wantComplaint ? '✓ 同时记为客诉' : '同时记为客诉'}</button><span className="muted small">打开后，保存时会在“客诉”里自动记一条（原因说明作为客诉内容，款项作为处理结果）。</span></div>}
         {err && <div className="err">{err}</div>}
         <div className="btn-row">
           <button disabled={busy} onClick={save}>{busy ? '保存中…' : '保存'}</button>
