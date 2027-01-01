@@ -243,7 +243,7 @@ export function EditModal({ row, props, isAdmin, onClose, onSaved, defaultProper
         <label>对房东结算<select value={f.owner_effect} onChange={(e) => set('owner_effect', e.target.value)}>{EFFECTS.map((x) => <option key={x}>{x}</option>)}</select></label>
         <p className="muted small" style={{ margin: 0 }}>无＝公司自己消化，或已在 Hostaway 订单里改好；补房东＝要多给房东这笔钱；扣房东＝要从房东款里扣掉这笔钱；特殊折扣＝这笔钱要去 Hostaway 订单里平账，不会单独补扣房东。财务或管理员平完账后，在列表里点“标记已平账”，这条才按 $0 计；没点之前照常计入收支。其他情况金额都按上面填的数计算。</p>
         <label>原因说明<input value={f.reason} onChange={(e) => set('reason', e.target.value)} placeholder="例如：客人投诉，退部分房费" /></label>
-        {canComplaint && <div className="btn-row" style={{ margin: 0, alignItems: 'center' }}><button type="button" className={wantComplaint ? 'pill on' : 'pill'} onClick={() => setAsComplaint(!wantComplaint)}>{wantComplaint ? '✓ 同时记为客诉' : '同时记为客诉'}</button><span className="muted small">打开后，保存时会在“客诉”里自动记一条（原因说明作为客诉内容，款项作为处理结果）。</span></div>}
+        {canComplaint && <div><label className="check"><input type="checkbox" checked={wantComplaint} onChange={(e) => setAsComplaint(e.target.checked)} />同时记为客诉</label><p className="muted small" style={{ margin: '4px 0 0' }}>勾选后，保存时会在“客诉”里自动记一条（原因说明作为客诉内容，款项作为处理结果）。</p></div>}
         {err && <div className="err">{err}</div>}
         <div className="btn-row">
           <button disabled={busy} onClick={save}>{busy ? '保存中…' : '保存'}</button>
