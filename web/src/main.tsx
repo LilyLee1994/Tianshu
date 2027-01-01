@@ -6,9 +6,11 @@ import App from './App.tsx'
 import { installSelectMenu } from './lib/selectMenu'
 import { installDatePicker } from './lib/datePicker'
 import { installTableSort } from './lib/tableSort'
+import { installAutoRefresh } from './lib/autoRefresh'
 installSelectMenu()
 installDatePicker()
 installTableSort()
+installAutoRefresh()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
